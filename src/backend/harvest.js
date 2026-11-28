@@ -138,3 +138,87 @@ export function toHarvestCSV(rows, name = {}) {
   }
   return lines.join('\n') + '\n';
 }
+
+// ── invoices ─────────────────────────────────────────────────────────────────
+// Harvest exports invoices only as PDFs. Rather than read PDFs ourselves, we
+// give people instructions to paste into a chat bot along with the PDFs (or
+// their ZIP); it writes back a CSV with these columns, which fills in the
+// "Invoices from Harvest" step.
+export const INVOICE_COLUMNS = ['Number', 'Issue Date', 'Client', 'Period Start', 'Period End', 'Hours', 'Subtotal', 'Tax', 'Total', 'Currency'];
+
+export const INVOICE_PROMPT = `I'm attaching invoices exported from Harvest as PDF files (or a ZIP of them). Read every invoice and give me one CSV file with exactly one row per invoice.
+
+Use exactly these columns, in this order, with this header row:
+${INVOICE_COLUMNS.join(',')}
+
+What goes in each column:
+- Number: the invoice number or ID, exactly as printed (for example 1042 or INV-2024-007).
+- Issue Date: the date the invoice was issued, as YYYY-MM-DD.
+- Client: the name of the client the invoice is addressed to, exactly as printed.
+- Period Start and Period End: the first and last day of the work the invoice bills for, as YYYY-MM-DD. Look in the subject, the notes and the line item descriptions; Harvest often writes the period there, like "2024-03-01 – 2024-03-31". Leave both empty if the invoice doesn't say.
+- Hours: the total hours billed, the sum of the quantities of the hourly line items, as a plain number such as 37.5. Leave it empty if the invoice doesn't bill by the hour.
+- Subtotal: the amount before tax, as a plain number with a dot for decimals and no thousands separators or currency symbol, such as 4125.00. If a discount is shown, use the amount after the discount and before tax.
+- Tax: the total tax amount as a plain number, or 0 if there is none.
+- Total: the total amount of the invoice as a plain number.
+- Currency: the three-letter currency code, such as USD, EUR or AUD.
+
+Rules:
+- One row per invoice. Don't skip any and don't add rows for anything else.
+- Never guess. If a value isn't on the invoice, leave that cell empty.
+- Wrap a value in double quotes if it contains a comma.
+- Sort the rows by Issue Date, oldest first.
+- Give me the result as a downloadable .csv file. If you can't make files, reply with only the CSV text in a code block and nothing else.
+- After the CSV, tell me which invoices you were unsure about, if any.`;
+
+// "$4,125.00", "4.125,00 €", "4125" → number (NaN when empty)
+function money(v) {
+  let s = String(v || '').replace(/[^\d.,-]/g, '');
+  if (!s) return NaN;
+  // a decimal comma: "4.125,00" or "4125,5"
+  if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  return Number(s.replace(/,/g, ''));
+}
+
+// → { invoices: [{ number, date, client, from, to, hours, amount, currency }], skipped }
+export function parseInvoices(text) {
+  // chat bots like to wrap CSV in a ``` code block, with words around it
+  const fenced = String(text).match(/```[a-z]*[ \t]*\r?\n([\s\S]*?)```/i);
+  if (fenced) text = fenced[1];
+  const table = parseCSV(text);
+  if (!table.length) throw new Error('That file is empty.');
+  const head = table[0].map((h) => h.trim().toLowerCase());
+  const col = (...names) => { for (const nm of names) { const i = head.indexOf(nm); if (i >= 0) return i; } return -1; };
+  const C = {
+    number: col('number', 'invoice number', 'invoice id', 'id'), date: col('issue date', 'issued', 'date'),
+    client: col('client'), from: col('period start'), to: col('period end'), hours: col('hours'),
+    subtotal: col('subtotal', 'amount before tax'), total: col('total', 'amount'), tax: col('tax'), currency: col('currency'),
+  };
+  const missing = [['number', 'Number'], ['date', 'Issue Date'], ['client', 'Client']].filter(([k]) => C[k] < 0);
+  if (missing.length) throw new Error(`This doesn’t look like an invoice list: no ${missing.map(([, l]) => l).join(', ')} column. The first row should be: ${INVOICE_COLUMNS.join(', ')}`);
+
+  const invoices = [];
+  let skipped = 0;
+  for (let r = 1; r < table.length; r++) {
+    const t = table[r];
+    const get = (i) => (i >= 0 && i < t.length ? t[i].trim() : '');
+    const date = isoDate(get(C.date));
+    const client = get(C.client);
+    if (!date || !client) { skipped++; continue; }
+    // before tax: the subtotal, or the total less tax
+    let amount = money(get(C.subtotal));
+    if (!Number.isFinite(amount)) {
+      const total = money(get(C.total)), tax = money(get(C.tax));
+      amount = Number.isFinite(total) ? total - (Number.isFinite(tax) ? tax : 0) : NaN;
+    }
+    const hours = toNum(get(C.hours));
+    invoices.push({
+      number: get(C.number), date, client,
+      from: isoDate(get(C.from)), to: isoDate(get(C.to)),
+      hours: Number.isFinite(hours) && hours >= 0 ? hours : null,
+      amount: Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : null,
+      currency: currencyCode(get(C.currency)),
+    });
+  }
+  invoices.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return { invoices, skipped };
+}

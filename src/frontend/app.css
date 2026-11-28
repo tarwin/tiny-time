@@ -164,6 +164,10 @@ h2.sect { font-size: 13px; font-weight: 650; color: var(--dim); margin: 22px 0 8
 .hvgroup { padding: 12px 0; border-top: 1px solid var(--line); margin-top: 10px; }
 .hvrow { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .hvrow .grow { flex: 1; }
+.hvrow input[type=date], .hvhead .d { width: 136px; flex: none; }
+.hvhead { margin: 14px 0 -2px; }
+.hvrow .warn { color: var(--danger); }
+.modal.hvmodal { width: 760px; max-width: calc(100vw - 40px); }
 
 /* update banner: bottom-right, over everything but modals */
 .updbanner { position: fixed; right: 16px; bottom: 16px; z-index: 30; width: min(380px, calc(100vw - 32px)); padding: 14px 16px 12px;

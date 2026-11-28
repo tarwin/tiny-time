@@ -92,8 +92,14 @@ Clients, projects and tasks are matched by name or created, and entries already 
 skipped, so re-importing is safe. Harvest's rates are per project, so where a
 project billed a task at a different rate, that project gets its own rate for the task. The preview lists
 any rate that couldn't carry over (time already logged here at another rate, or several rates in one project). Harvest's export marks which entries were
-invoiced but not on which invoice, so after importing you're asked for each invoice's number
-and issue date (from the PDFs). Entries are split between invoices by date. The same page exports all your
+invoiced but not on which invoice, so after importing you're asked for each invoice's number,
+issue date and the last day it billed for (from the PDFs). Entries are split between invoices
+by date. Harvest exports invoices only as PDFs, so rather than type them in, *Copy Instructions
+for a Chat Bot* puts a prompt on the clipboard: paste it into any chat bot along with the PDFs
+(or their ZIP), and *Fill from CSV…* reads the CSV it writes back (number, issue date, client,
+period, hours, subtotal, tax, total, currency; the columns are in `harvest.js`). Rows are
+matched to clients by name, and where the invoice's hours don't match the entries it would
+take, the row says so. The same page exports all your
 time as a Harvest CSV (same columns) or a plain Tiny Time CSV. Reports exports either format
 for the current range and filters.
 

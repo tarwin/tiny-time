@@ -17,7 +17,7 @@
 
 import * as db from './db.js';
 import { renderTrayPNG, renderTraySquarePNG } from './traypng.js';
-import { parseHarvest, toHarvestCSV } from './harvest.js';
+import { parseHarvest, toHarvestCSV, parseInvoices, INVOICE_PROMPT } from './harvest.js';
 import { handoff } from './tally.js';
 
 const POP = { w: 380, h: 520 };
@@ -441,6 +441,15 @@ export const api = {
   deleteInvoice: async ({ id: x }) => { db.deleteInvoice(id(x)); changed(); return true; },
   sendToTally: async ({ id: x }) => sendToTally(id(x)),
   entriesByIds: async ({ ids }) => db.entriesByIds(ids),
+  // Harvest invoices: instructions for a chat bot, and the CSV it writes back
+  copyInvoicePrompt: async () => !!(await app.clipboard.write({ text: INVOICE_PROMPT })),
+  readInvoiceCSV: async () => {
+    const path = await app.dialog.openFile({ types: ['csv', 'txt'] });
+    if (!path) return null;
+    const res = parseInvoices(new TextDecoder().decode(await tjs.readFile(path)));
+    if (!res.invoices.length) throw new Error('No invoices found in that file. Each row needs an issue date (YYYY-MM-DD) and a client.');
+    return res;
+  },
 
   // settings
   getPrefs: async () => {

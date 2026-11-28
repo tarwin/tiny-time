@@ -944,7 +944,10 @@ function editInvoiceModal(i) {
 
 // Harvest only says WHICH entries were invoiced. Ask for each invoice's number
 // and issue date; entries are split by date: each invoice takes the invoiced
-// entries after the previous one's date, up to its own.
+// entries after the previous one's cut-off, up to its own. The cut-off is the
+// last day the invoice billed for, or its issue date when that isn't known.
+// The rows can be typed, or filled from a CSV that a chat bot wrote from the
+// invoice PDFs (Harvest exports invoices only as PDFs).
 async function harvestInvoicesModal(ids) {
   const entries = (await call('entriesByIds', { ids })).filter((e) => !e.invoice_id);
   if (!entries.length) return;
@@ -955,11 +958,14 @@ async function harvestInvoicesModal(ids) {
     groups.get(e.client_id).entries.push(e);
   }
   const err = h('div', { class: 'err' });
-  // invoice rows sorted by date → [{ row, list }], plus what's left after the last
+  const note = h('div', { class: 'hint' });
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  const cut = (r) => (ISO.test(r.upto.value) ? r.upto.value : r.date.value);
+  // invoice rows sorted by cut-off → [{ r, list }], plus what's left after the last
   const split = (g) => {
-    const rows = g.rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date.value)).sort((a, b) => (a.date.value < b.date.value ? -1 : 1));
+    const rows = g.rows.filter((r) => ISO.test(r.date.value)).sort((a, b) => (cut(a) < cut(b) ? -1 : 1));
     let prev = '';
-    const out = rows.map((r) => { const list = g.entries.filter((e) => e.date > prev && e.date <= r.date.value); prev = r.date.value; return { r, list }; });
+    const out = rows.map((r) => { const list = g.entries.filter((e) => e.date > prev && e.date <= cut(r)); prev = cut(r); return { r, list }; });
     return { out, left: g.entries.filter((e) => e.date > prev) };
   };
   const worth = (list) => list.reduce((a, e) => a + (e.seconds / 3600) * e.rate, 0);
@@ -967,33 +973,76 @@ async function harvestInvoicesModal(ids) {
     for (const g of groups.values()) {
       const { out, left } = split(g);
       for (const { r, list } of out) {
-        r.info.textContent = list.length ? `${list.length} entries · ${fmtHours(list.reduce((a, e) => a + e.seconds, 0))} h · ${money(worth(list), g.currency)}` : 'no invoiced entries up to this date';
+        const secs = list.reduce((a, e) => a + e.seconds, 0);
+        // the invoice's own hours, when the CSV had them: a mismatch means the split is off
+        const off = r.hours != null && list.length && Math.abs(secs / 3600 - r.hours) > 0.05;
+        r.info.textContent = list.length ? `${list.length} entries · ${fmtHours(secs)} h · ${money(worth(list), g.currency)}` + (off ? ` · the invoice says ${r.hours} h` : '') : 'no invoiced entries up to this date';
+        r.info.classList.toggle('warn', !!off);
         r.amt.placeholder = list.length ? money(worth(list), g.currency) : '';
       }
-      for (const r of g.rows) if (!out.some((o) => o.r === r)) r.info.textContent = 'pick the issue date';
+      for (const r of g.rows) if (!out.some((o) => o.r === r)) { r.info.textContent = 'pick the issue date'; r.info.classList.remove('warn'); }
       g.left.textContent = left.length ? `${left.length} invoiced ${left.length === 1 ? 'entry is' : 'entries are'} after the last date (${fmtHours(left.reduce((a, e) => a + e.seconds, 0))} h). ${left.length === 1 ? 'It stays' : 'They stay'} not invoiced unless you add an invoice for ${left.length === 1 ? 'it' : 'them'}.` : '';
     }
   };
-  const addRow = (g, dateVal) => {
+  const addRow = (g, v = {}) => {
     const r = {
-      num: h('input', { class: 'in sm', placeholder: 'Number', style: { width: '110px' } }),
-      date: h('input', { class: 'in sm', type: 'date', value: dateVal || '', onchange: paint }),
-      amt: h('input', { class: 'in sm num', style: { width: '120px' }, title: 'Amount billed. Blank = what the time is worth.' }),
+      num: h('input', { class: 'in sm', placeholder: 'Number', value: v.number || '', style: { width: '110px' } }),
+      date: h('input', { class: 'in sm', type: 'date', value: v.date || '', title: 'Issued on', onchange: paint }),
+      upto: h('input', { class: 'in sm', type: 'date', value: v.to || '', title: 'Time up to: the last day this invoice billed for. Blank = the issue date.', onchange: paint }),
+      amt: h('input', { class: 'in sm num', value: v.amount != null ? String(v.amount) : '', style: { width: '110px' }, title: 'Amount billed, before tax. Blank = what the time is worth.' }),
       info: h('span', { class: 'muted small grow' }),
+      hours: v.hours != null ? v.hours : null,
     };
-    r.el = h('div', { class: 'line hvrow' }, r.num, r.date, r.amt, r.info,
+    r.el = h('div', { class: 'line hvrow' }, r.num, r.date, r.upto, r.amt, r.info,
       h('button', { class: 'lnk danger', title: 'Remove', onclick: () => { g.rows = g.rows.filter((x) => x !== r); r.el.remove(); paint(); } }, '✕'));
     g.rows.push(r); g.list.append(r.el); paint();
   };
-  const body = [h('div', { class: 'hint', style: { marginTop: 0 } }, 'Harvest’s export marks which entries were invoiced, but not on which invoice. Add each invoice’s number and issue date (they’re on the invoice PDFs). Each invoice takes the invoiced entries after the previous invoice’s date, up to its own.')];
+  const copyPrompt = async () => {
+    try {
+      await call('copyInvoicePrompt');
+      note.textContent = 'Copied. Paste it into a chat bot such as Claude or ChatGPT, attach your Harvest invoice PDFs (or their ZIP), and save the CSV it gives back. Then use Fill from CSV.';
+    } catch (x) { err.textContent = errMsg(x); }
+  };
+  const fill = async () => {
+    err.textContent = '';
+    try {
+      const res = await call('readInvoiceCSV');
+      if (!res) return;
+      const key = (s) => String(s || '').trim().toLowerCase();
+      const byClient = new Map([...groups.values()].map((g) => [key(g.client), g]));
+      const others = new Set();
+      let n = 0;
+      const filled = new Set();
+      for (const inv of res.invoices) {
+        const g = byClient.get(key(inv.client));
+        if (!g) { others.add(inv.client); continue; }
+        // the CSV replaces what was typed for that client
+        if (!filled.has(g)) { filled.add(g); for (const r of g.rows) r.el.remove(); g.rows = []; }
+        addRow(g, inv); n++;
+      }
+      paint();
+      note.textContent = `Filled in ${n} ${n === 1 ? 'invoice' : 'invoices'}. Check them before saving.`
+        + (others.size ? ` Skipped ${res.invoices.length - n} for clients with no invoiced time in this import: ${[...others].slice(0, 5).join(', ')}${others.size > 5 ? ' and more' : ''}. A client’s name in the CSV has to match its name here.` : '')
+        + (res.skipped ? ` ${res.skipped} ${res.skipped === 1 ? 'row had' : 'rows had'} no issue date or client.` : '');
+    } catch (x) { err.textContent = errMsg(x); }
+  };
+  const body = [
+    h('div', { class: 'hint', style: { marginTop: 0 } }, 'Harvest’s export marks which entries were invoiced, but not on which invoice. Add each invoice’s number, issue date and, if you know it, the last day it billed for (it’s on the invoice PDFs). Each invoice takes the invoiced entries after the previous invoice, up to that day.'),
+    h('div', { class: 'hint' }, 'Lots of invoices? Harvest exports them only as PDFs, but a chat bot can read those and write a list for you. Copy the instructions, give them to the chat bot with your invoice PDFs or their ZIP, then fill the rows in from the CSV it makes.'),
+    h('div', { class: 'line' },
+      h('button', { class: 'btn', onclick: copyPrompt }, 'Copy Instructions for a Chat Bot'),
+      h('button', { class: 'btn', onclick: fill }, icon('upload'), 'Fill from CSV…')),
+    note,
+    h('div', { class: 'line hvrow hvhead muted small' }, h('span', { style: { width: '110px' } }, 'Number'), h('span', { class: 'd' }, 'Issued on'), h('span', { class: 'd' }, 'Time up to'), h('span', { style: { width: '110px' } }, 'Amount')),
+  ];
   for (const g of groups.values()) {
     const secs = g.entries.reduce((a, e) => a + e.seconds, 0);
     body.push(h('div', { class: 'hvgroup' },
       h('div', null, h('b', null, g.client), h('span', { class: 'muted' }, ` · ${g.entries.length} invoiced entries · ${fmtHours(secs)} h · ${fmtPeriod(g.entries[0].date, g.entries[g.entries.length - 1].date)}`)),
       g.list,
-      h('button', { class: 'lnk', onclick: () => addRow(g, '') }, '+ Add another invoice'),
+      h('button', { class: 'lnk', onclick: () => addRow(g) }, '+ Add another invoice'),
       g.left));
-    addRow(g, g.entries[g.entries.length - 1].date);
+    addRow(g, { date: g.entries[g.entries.length - 1].date });
   }
   body.push(err);
   const save = async () => {
@@ -1010,7 +1059,7 @@ async function harvestInvoicesModal(ids) {
   const md = openModal('Invoices from Harvest', body,
     [h('span', { class: 'hint', style: { margin: 0 } }, 'Skip this and nothing is lost: import the file again later to come back here.'), spacer(),
       h('button', { class: 'btn', onclick: closeModal }, 'Skip'), h('button', { class: 'btn primary', onclick: save }, 'Save Invoices')]);
-  md.classList.add('wide');
+  md.classList.add('wide', 'hvmodal');
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1024,7 +1073,7 @@ async function renderData() {
   const empty = !cat.clients.length;
   m.append(top('Import & Export'), h('div', { class: 'set' },
     h('section', { class: 'card' }, h('h2', null, 'Import from Harvest'),
-      h('div', { class: 'hint' }, 'Use the CSV from Harvest’s Reports → Detailed time → Export. You’ll see what will be added before anything changes. Clients, projects and tasks are matched by name or created, and entries already here are skipped, so importing the same file again is safe.'),
+      h('div', { class: 'hint' }, 'Use the CSV from Harvest’s Reports → Detailed time → Export. You’ll see what will be added before anything changes. Clients, projects and tasks are matched by name or created, and entries already here are skipped, so importing the same file again is safe. If some of the time was invoiced, you’re asked next which invoices it was on. A chat bot can read those from your invoice PDFs for you.'),
       h('div', { class: 'line' }, h('button', { class: 'btn', onclick: harvestImport }, icon('upload'), 'Import from Harvest…'))),
     h('section', { class: 'card' }, h('h2', null, 'Export'),
       h('div', { class: 'hint' }, 'All your time, ever. To export one range or client, use the export buttons in Reports.'),
