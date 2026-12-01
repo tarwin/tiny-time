@@ -6,15 +6,17 @@
 // one project (Harvest bills per project, so imports need that).
 //    └──< invoices ─────────────┘ (entries.invoice_id)
 //
-// An invoice here is only a record: "invoiced these entries, as number N,
-// on date D". Seconds and amount are copied in when it's made, so changing a
-// rate later doesn't rewrite what was billed. PDFs and payments belong to an
-// accounting app.
+// An invoice records "invoiced these entries, as number N, on date D". Seconds,
+// amount, tax and the due date are copied in when it's made, so changing a
+// rate or a client later doesn't rewrite what was billed. Status is draft,
+// sent or paid. The printable invoice is drawn by invoice.html from
+// invoicedoc.js; books and tax returns belong to an accounting app.
 // A running timer is an entry with started_at > 0; its true length is
 // seconds + (now − started_at). Only one entry runs at a time.
 // tjs:sqlite is fully synchronous — never await it.
 
 import { Database } from 'tjs:sqlite';
+import { taxOn } from './invoicedoc.js';
 
 let db;
 
@@ -98,6 +100,18 @@ export async function open(dir) {
   for (const col of ['tax_id', 'state', 'country', 'sac']) {
     if (!cols.includes(col)) db.exec(`ALTER TABLE clients ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`);
   }
+  // 0.5: invoices made here: the tax rate and due date at the time, and whether
+  // it was sent and paid. Invoices from before were recorded after the fact, so
+  // they start as paid; the date they were paid isn't known.
+  if (!q('PRAGMA table_info(invoices)').some((c) => c.name === 'status')) tx(() => {
+    db.exec(`ALTER TABLE invoices ADD COLUMN tax_pct REAL NOT NULL DEFAULT 0;
+      ALTER TABLE invoices ADD COLUMN due_date TEXT NOT NULL DEFAULT '';
+      ALTER TABLE invoices ADD COLUMN status TEXT NOT NULL DEFAULT 'draft';
+      ALTER TABLE invoices ADD COLUMN paid_on TEXT NOT NULL DEFAULT '';
+      UPDATE invoices SET status = 'paid',
+        tax_pct = (SELECT c.tax_pct FROM clients c WHERE c.id = invoices.client_id),
+        due_date = date(date, '+' || (SELECT c.terms_days FROM clients c WHERE c.id = invoices.client_id) || ' days');`);
+  });
 }
 
 // India: invoice numbers follow GST's rules, and the year runs April to March.
@@ -175,7 +189,7 @@ export function saveClient(c) {
   if (!name) throw new Error('A client needs a name.');
   const vals = [name, str(c.address, 2000), str(c.currency || 'USD', 8).toUpperCase(),
     Math.max(0, Math.round(num(c.terms_days, 30))), pct(c.tax_pct), pct(c.discount_pct), c.archived ? 1 : 0,
-    str(c.tax_id, 15).toUpperCase(), str(c.state, 2), str(c.country, 2).toUpperCase(), str(c.sac, 8)];
+    str(c.tax_id, 20).toUpperCase(), str(c.state, 2), str(c.country, 2).toUpperCase(), str(c.sac, 8)];
   if (c.id) {
     run('UPDATE clients SET name=?, address=?, currency=?, terms_days=?, tax_pct=?, discount_pct=?, archived=?, tax_id=?, state=?, country=?, sac=? WHERE id=?', ...vals, c.id);
     return c.id;
@@ -454,12 +468,27 @@ export function createInvoice(inv) {
   return tx(() => {
     const pre = invoicePreview(inv);
     if (!pre.n) throw new Error('There’s no uninvoiced time to put on this invoice.');
-    const id = insert('INSERT INTO invoices (client_id, project_id, number, date, notes, seconds, amount, amount_set, currency, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    const status = STATUSES.includes(inv.status) ? inv.status : 'draft';
+    const id = insert(`INSERT INTO invoices (client_id, project_id, number, date, notes, seconds, amount, amount_set, currency,
+        tax_pct, due_date, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       pre.client.id, pre.project_id, str(inv.number, 60), date, str(inv.notes, 2000), pre.seconds,
-      ...billed(inv.amount, pre.net), pre.client.currency, now());
+      ...billed(inv.amount, pre.net), pre.client.currency,
+      pre.client.tax_pct, isDay(inv.due_date) ? inv.due_date : plusDays(date, pre.client.terms_days), status, now());
     run('UPDATE entries SET invoice_id = ? WHERE id IN (SELECT value FROM json_each(?))', id, JSON.stringify(pre.entry_ids));
     return id;
   });
+}
+
+const STATUSES = ['draft', 'sent', 'paid'];
+const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const plusDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); const t = new Date(y, m - 1, d + (Number(n) || 0));
+  return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+
+// draft → sent → paid, and back. Paid needs the day it was paid (blank = not known).
+export function setInvoiceStatus(id, status, paidOn = '') {
+  if (!STATUSES.includes(status)) throw new Error('Unknown invoice status.');
+  if (!one('SELECT id FROM invoices WHERE id = ?', Number(id))) throw new Error('That invoice no longer exists.');
+  run('UPDATE invoices SET status = ?, paid_on = ? WHERE id = ?', status, status === 'paid' && isDay(paidOn) ? paidOn : '', Number(id));
 }
 
 export function updateInvoice(inv) {
@@ -471,8 +500,11 @@ export function updateInvoice(inv) {
   if (!cur) throw new Error('That invoice no longer exists.');
   // blank goes back to what its time is worth now, at today's rates
   const worked = one(`SELECT COALESCE(SUM(e.seconds * ${RATE}), 0) / 3600.0 AS a FROM entries e JOIN tasks t ON t.id = e.task_id ${PT_JOIN} WHERE e.invoice_id = ?`, id).a;
-  run('UPDATE invoices SET number = ?, date = ?, notes = ?, amount = ?, amount_set = ? WHERE id = ?', str(inv.number, 60), date, str(inv.notes, 2000),
-    ...billed(inv.amount, worked * (1 - cur.discount_pct / 100)), id);
+  const old = one('SELECT due_date, tax_pct FROM invoices WHERE id = ?', id);
+  run('UPDATE invoices SET number = ?, date = ?, notes = ?, amount = ?, amount_set = ?, due_date = ?, tax_pct = ? WHERE id = ?', str(inv.number, 60), date, str(inv.notes, 2000),
+    ...billed(inv.amount, worked * (1 - cur.discount_pct / 100)),
+    isDay(inv.due_date) ? inv.due_date : old.due_date, inv.tax_pct === undefined || inv.tax_pct === '' ? old.tax_pct : pct(inv.tax_pct), id);
+  if (inv.status !== undefined) setInvoiceStatus(id, inv.status, inv.paid_on);
 }
 
 // the time goes back to uninvoiced; the entries themselves stay
@@ -494,13 +526,16 @@ export function entriesByIds(ids) {
 }
 
 export function invoices() {
-  return q(`SELECT i.*, c.name AS client, p.name AS project, p.color,
+  const rows = q(`SELECT i.*, c.name AS client, p.name AS project, p.color,
       (SELECT COUNT(*) FROM entries e WHERE e.invoice_id = i.id) AS n,
       (SELECT MIN(date) FROM entries e WHERE e.invoice_id = i.id) AS first,
       (SELECT MAX(date) FROM entries e WHERE e.invoice_id = i.id) AS last,
       (SELECT COALESCE(SUM(seconds), 0) FROM entries e WHERE e.invoice_id = i.id) AS seconds_now
     FROM invoices i JOIN clients c ON c.id = i.client_id LEFT JOIN projects p ON p.id = i.project_id
     ORDER BY i.date DESC, i.id DESC`);
+  // what the client owes: the amount plus its tax
+  for (const r of rows) r.total = r.amount + taxOn(r.amount, r.tax_pct);
+  return rows;
 }
 
 // ── import ───────────────────────────────────────────────────────────────────

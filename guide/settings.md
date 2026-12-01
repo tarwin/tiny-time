@@ -16,7 +16,38 @@ Both change every open window straight away.
 - **Start Tiny Time when I log in.** This only works in the installed app.
 - **Stop the timer when I've been idle for** some minutes, 10 to start with, anywhere from 1 to 240. The idle stretch is taken back off the entry, and you get a notification. See [When you walk away](./tracking#when-you-walk-away).
 - **Weeks start on** Monday or Sunday. This sets the week strip, the week view, and "this week" in reports.
-- **I bill from India.** See [Billing from India](./india).
+
+## You, on your invoices
+
+What your [invoices](./invoices) say about you. Each field saves as you leave it, and shows on every invoice, old ones included.
+
+- **Country** sets the wording: what your tax ID is called (ABN, GSTIN, VAT number, EIN…), the tax line, the paper size and how dates are written. India also turns on GST's rules. See [Billing from India](./india).
+- **Paper:** A4 or US Letter. To start with, US Letter in the US and Canada and A4 everywhere else.
+- **Name** and your tax ID.
+- **Registered for GST** (or VAT, or GST/HST) where your country has it. In Australia, New Zealand and India it titles your invoices "Tax Invoice".
+- **Address and contact:** under your name.
+- **How to pay you:** bank details or a payment link. Left off once an invoice is paid.
+- **Footer:** a line at the bottom, such as a thank-you.
+- **Logo:** a PNG, JPEG, SVG or WebP, up to 512 KB.
+
+In the three text boxes, these fill in from each invoice:
+
+| Type | Becomes |
+| --- | --- |
+| `{number}` | the invoice number |
+| `{date}` | the issue date |
+| `{due_date}` | the due date |
+| `{total}` | the total, tax included |
+| `{client}` | the client's name |
+| `{project}` | the project, when the invoice is for one |
+| `{period}` | the dates the work was done |
+
+`**two asterisks**` make text bold, and web links and email addresses can be clicked in the PDF. For example:
+
+```
+Bank: Example Bank · BSB 062-000 · Account 1234 5678
+Please pay {total} by {due_date}, with **{number}** as the reference.
+```
 
 ## Global shortcuts
 

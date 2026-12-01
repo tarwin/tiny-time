@@ -28,7 +28,8 @@ for _ in $(seq 1 900); do
     name=$(sed -n 's/.*"name":"\([^"]*\)".*/\1/p' "$TOUR/shot.json")
     win=$(sed -n 's/.*"win":"\([^"]*\)".*/\1/p' "$TOUR/shot.json")
     if [ -n "$seq" ] && [ "$seq" != "$seen" ]; then
-      title="Tiny Time"; [ "$win" = pop ] && title="Tiny Time Popover"
+      wtitle=$(sed -n 's/.*"title":"\([^"]*\)".*/\1/p' "$TOUR/shot.json")
+      title="Tiny Time"; [ "$win" = pop ] && title="Tiny Time Popover"; [ -n "$wtitle" ] && title="$wtitle"
       id=$("$TOUR/window-id" "$title")
       if [ -z "$id" ]; then echo "no window titled \"$title\" for $name" >&2; exit 1; fi
       screencapture -x -o -l "$id" "$OUT/$name.png"
@@ -40,4 +41,6 @@ for _ in $(seq 1 900); do
   sleep 0.2
 done
 [ -f "$TOUR/finished" ] || { echo "The tour didn't finish; see $TOUR/dev.log" >&2; exit 1; }
+# the tour also saves a sample invoice PDF
+[ -f "$TOUR/invoice.pdf" ] && cp "$TOUR/invoice.pdf" "$OUT/invoice.pdf"
 echo "Saved $(ls "$OUT"/*.png | wc -l | tr -d ' ') screenshots to $OUT/"

@@ -2,7 +2,8 @@
 // window); closing it drops the WebView and the Dock icon again.
 
 import { $, el, h, icon, call, fmtHM, fmtHMS, fmtHours, parseDuration, parseYmd, ymd, addDays, weekOf, dayLabel,
-  DOW, MON, money, CURRENCIES, TERMS, termsLabel, indexCatalog, projectSelect, taskOptions, errMsg, applyTheme, ACCENTS, DEFAULT_ACCENT, IS_MAC, mod, FILE_MANAGER } from './lib.js';
+  DOW, MON, money, CURRENCIES, TERMS, termsLabel, indexCatalog, projectSelect, taskOptions, errMsg, applyTheme, ACCENTS, DEFAULT_ACCENT, IS_MAC, mod, FILE_MANAGER,
+  COUNTRIES, countryOf } from './lib.js';
 
 let view = 'time';
 let cat = null;              // indexed catalog
@@ -118,7 +119,11 @@ document.addEventListener('keydown', (e) => {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 const main = () => $('main');
-const top = (title, ...rest) => h('div', { class: 'top' }, h('h1', null, title), ...rest);
+const top = (title, ...rest) => h('div', { class: 'top' }, h('h1', null, title), helpBtn(), ...rest);
+// "?" beside each page's title: that page's section of the user guide
+const HELP_PAGES = { time: 'timesheet', reports: 'reports', invoices: 'invoices', clients: 'clients-projects-tasks#clients',
+  projects: 'clients-projects-tasks#projects', tasks: 'clients-projects-tasks#tasks', data: 'harvest', settings: 'settings' };
+const helpBtn = () => h('button', { class: 'helpbtn', title: 'Help with this page', onclick: () => call('openHelp', { page: HELP_PAGES[view] }) }, icon('help'));
 const activeProjects = () => cat.projects.filter((p) => !p.archived && !cat.byClient[p.client_id]?.archived);
 const amountOf = (e) => (e.seconds / 3600) * (e.rate || 0);
 
@@ -180,6 +185,7 @@ async function renderTime() {
     h('button', { class: 'iconbtn', title: 'Previous', onclick: () => { S.timeSel = addDays(sel, S.timeMode === 'day' ? -1 : -7); refresh(); } }, icon('left')),
     h('button', { class: 'iconbtn', title: 'Next', onclick: () => { S.timeSel = addDays(sel, S.timeMode === 'day' ? 1 : 7); refresh(); } }, icon('right')),
     h('h1', { style: { marginLeft: '4px' } }, S.timeMode === 'day' ? dayLabel(sel, today) : 'Week of ' + range),
+    helpBtn(),
     sel !== today ? h('button', { class: 'btn', onclick: () => { S.timeSel = today; refresh(); } }, 'Today') : null,
     spacer(),
     seg([['day', 'Day'], ['week', 'Week']], S.timeMode, (v) => { S.timeMode = v; refresh(); }),
@@ -548,7 +554,7 @@ function clientModal(c) {
   terms.onchange = () => { days.style.display = terms.value === 'custom' ? '' : 'none'; if (terms.value === 'custom') days.focus(); };
   const pctIn = (v) => h('div', { class: 'withunit' }, h('input', { class: 'in num', type: 'number', min: 0, max: 100, step: '0.01', value: v }), h('span', { class: 'u' }, '%'));
   const tax = pctIn(c.tax_pct), disc = pctIn(c.discount_pct);
-  const gstin = h('input', { class: 'in', value: c.tax_id || '', placeholder: '27AAPFU0939F1ZV', maxlength: 15 });
+  const gstin = h('input', { class: 'in', value: c.tax_id || '', placeholder: india ? '27AAPFU0939F1ZV' : 'Optional', maxlength: india ? 15 : 20 });
   const state = h('input', { class: 'in', value: c.state || '', placeholder: '27', maxlength: 2 });
   const country = h('input', { class: 'in', value: c.country || '', placeholder: 'Blank if in India, or US, GB…', maxlength: 2 });
   const sac = h('input', { class: 'in', value: c.sac || '', placeholder: '998314', maxlength: 8 });
@@ -569,6 +575,7 @@ function clientModal(c) {
     [...field('Name', name), ...field('Address', addr),
       h('div', { class: 'cols' }, h('div', null, ...field('Currency', cur), curOther), h('div', null, ...field('Payment terms', terms), days)),
       h('div', { class: 'cols' }, h('div', null, ...field('Tax', tax)), h('div', null, ...field('Discount', disc))),
+      ...(!india ? field('Their tax ID', gstin, 'Their ABN, VAT number or similar, if your invoices should show it.') : []),
       ...(india ? [h('div', { class: 'cols' }, h('div', null, ...field('GSTIN', gstin)), h('div', null, ...field('GST state code', state))),
         h('div', { class: 'cols' }, h('div', null, ...field('Country code', country)), h('div', null, ...field('SAC code', sac)))] : []),
       c.id ? h('label', { class: 'check', style: { marginTop: '14px' } }, arch, 'Archived — hide from timers and pickers') : null, err],
@@ -707,7 +714,6 @@ async function renderSettings() {
   const mins = h('input', { class: 'in sm num', type: 'number', min: 1, max: 240, value: pr.idleMinutes, style: { width: '70px' }, onchange: (e) => call('setPrefs', { idleMinutes: Number(e.target.value) }) });
   const wk = h('select', { class: 'in sm', onchange: (e) => call('setPrefs', { weekStart: Number(e.target.value) }).then((x) => { weekStart = x.weekStart; }) },
     h('option', { value: 1, selected: pr.weekStart === 1 }, 'Monday'), h('option', { value: 0, selected: pr.weekStart === 0 }, 'Sunday'));
-  const inMode = h('input', { type: 'checkbox', checked: !!pr.india, onchange: (e) => call('setPrefs', { india: e.target.checked }).then((x) => { india = !!x.india; }) });
   const sc = h('div');
   const paintSc = () => sc.replaceChildren(...SLOTS.map(([id, label]) => {
     const combo = pr.shortcuts[id];
@@ -759,8 +765,8 @@ async function renderSettings() {
       h('label', { class: 'check' }, login, 'Start Tiny Time when I log in', P.autostart === 'unsupported' ? h('span', { class: 'muted' }, ' (only in the built app)') : null),
       h('div', { class: 'line' }, h('label', { class: 'check', style: { margin: 0 } }, idle, 'Stop the timer when I’ve been idle for'), mins, h('span', { class: 'muted' }, 'minutes')),
       h('div', { class: 'hint', style: { marginLeft: '23px' } }, 'The idle stretch is taken back off the entry, and you get a notification.'),
-      h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Weeks start on'), wk),
-      h('div', { class: 'line' }, h('label', { class: 'check', style: { margin: 0 } }, inMode, 'I bill from India (GST invoice numbers, April financial year, GST details on clients)'))),
+      h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Weeks start on'), wk)),
+    h('section', { class: 'card' }, h('h2', null, 'You, on your invoices'), businessBox(pr)),
     h('section', { class: 'card' }, h('h2', null, 'Global shortcuts'), h('div', { class: 'hint', style: { marginBottom: '6px' } }, IS_MAC ? 'Work from any app. Use ⌘, ⌃ or ⌥ plus a key.' : 'Work from any app. Use Ctrl or Alt plus a key.'), sc),
     h('section', { class: 'card' }, h('h2', null, 'Updates'), updBox),
     h('section', { class: 'card' }, h('h2', null, 'Your data'),
@@ -774,11 +780,52 @@ async function renderSettings() {
         } }, 'Erase all data')))));
 }
 
+// You, as your invoices show you. Each field saves when you leave it.
+function businessBox(pr) {
+  const b = pr.business;
+  const box = h('div');
+  const setB = (patch) => call('setPrefs', { business: patch }).then((x) => { Object.assign(b, x.business); india = !!x.india; });
+  const paint = () => {
+    const C = countryOf(b.country);
+    const text = (k, rows, placeholder) => h('textarea', { class: 'in', rows, placeholder, onchange: (e) => setB({ [k]: e.target.value }) }, b[k] || '');
+    const country = h('select', { class: 'in', onchange: (e) => setB({ country: e.target.value }).then(paint) },
+      Object.entries(COUNTRIES).sort((x, y) => (x[0] === '' ? 1 : y[0] === '' ? -1 : x[1].name.localeCompare(y[1].name)))
+        .map(([code, c]) => h('option', { value: code, selected: code === (b.country || '') }, c.name)));
+    const paper = h('select', { class: 'in', onchange: (e) => setB({ paper: e.target.value }) },
+      h('option', { value: '', selected: !b.paper }, `Usual for ${C.name === 'Somewhere else' ? 'your country' : C.name} (${['US', 'CA'].includes(b.country) ? 'US Letter' : 'A4'})`),
+      h('option', { value: 'a4', selected: b.paper === 'a4' }, 'A4'), h('option', { value: 'letter', selected: b.paper === 'letter' }, 'US Letter'));
+    const logo = h('div', { class: 'line' },
+      b.logo ? h('img', { src: b.logo, alt: '', style: { maxHeight: '36px', maxWidth: '140px', background: '#fff', borderRadius: '4px', padding: '3px' } }) : h('span', { class: 'muted' }, 'No logo'),
+      h('button', { class: 'btn', onclick: async () => { try { const l = await call('chooseLogo'); if (l) { b.logo = l; paint(); } } catch (x) { tiny.dialog.alert('Couldn’t use that image', { detail: errMsg(x) }); } } }, b.logo ? 'Change…' : 'Choose…'),
+      b.logo ? h('button', { class: 'btn ghost', onclick: () => setB({ logo: '' }).then(paint) }, 'Remove') : null);
+    const reg = C.reg ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!b.registered, onchange: (e) => setB({ registered: e.target.checked }) }),
+      C.reg, h('span', { class: 'muted' }, C.title !== 'Invoice' ? ` (invoices are titled “${C.title}”)` : '')) : null;
+    // replaceChildren would print a null as "null"
+    box.replaceChildren(...[
+      h('div', { class: 'cols' }, h('div', null, ...field('Country', country)), h('div', null, ...field('Paper', paper))),
+      b.country === 'IN' ? h('div', { class: 'hint' }, 'GST invoice numbers, the April–March year and GST details on clients. See Billing from India in the help.') : null,
+      h('div', { class: 'cols' },
+        h('div', null, ...field('Name', h('input', { class: 'in', value: b.name || '', placeholder: 'Your name or business name', onchange: (e) => setB({ name: e.target.value }) }))),
+        h('div', null, ...field(C.idLabel, h('input', { class: 'in', value: b.tax_id || '', placeholder: b.country === 'US' ? 'Optional. Never your SSN' : 'Optional', onchange: (e) => setB({ tax_id: e.target.value }) })))),
+      b.country === 'AU' ? h('div', { class: 'hint' }, 'Put your ABN on every invoice. Without it, a business paying you may have to withhold tax.') : null,
+      reg,
+      ...field('Address and contact', text('from', 3, 'Street, city\nyou@example.com · phone')),
+      ...field('How to pay you', text('payment', 3, 'Bank, BSB and account, IBAN, or a payment link\nPlease use {number} as the reference.'),
+        'Shown until the invoice is paid.'),
+      ...field('Footer', text('footer', 1, 'Thank you for your business!')),
+      h('div', { class: 'hint' }, 'In these boxes, {number}, {date}, {due_date}, {total}, {client}, {project} and {period} fill in from the invoice. **Bold** works, and links and email addresses can be clicked in the PDF.'),
+      h('label', { class: 'f' }, 'Logo'), logo].filter((x) => x != null));
+  };
+  paint();
+  return box;
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // INVOICES
 // ════════════════════════════════════════════════════════════════════════════
-// A record of what was invoiced when, not the invoice itself: Tiny Tally (or
-// any other tool) makes that.
+// What's not invoiced yet, and every invoice: draft, sent, overdue or paid.
+// View opens the printable invoice (invoice.html); Tiny Tally gets a copy as
+// a draft for anyone who keeps their books there.
 const fmtDay = (s) => { const d = parseYmd(s); return d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear(); };
 const fmtPeriod = (a, b) => (!a ? '' : a === b ? fmtDay(a) : fmtDay(a) + ' – ' + fmtDay(b));
 const sumMoney = (byCur) => Object.entries(byCur).filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, 'USD');
@@ -798,12 +845,14 @@ async function renderInvoices() {
   const yr = yearOf(res.today);
   const inYear = invs.filter((i) => yearOf(i.date) === yr);
   for (const i of inYear) yrCur[i.currency] = (yrCur[i.currency] || 0) + i.amount;
-  const last = invs[0];
+  const open = invs.filter((i) => i.status !== 'paid'), openCur = {};
+  for (const i of open) openCur[i.currency] = (openCur[i.currency] || 0) + i.total;
+  const overdue = open.filter((i) => isOverdue(i, res.today)).length;
   m.append(h('div', { class: 'tiles' },
     tile('Not invoiced', fmtHours(ub.reduce((a, u) => a + u.seconds, 0)) + ' h', ub.reduce((a, u) => a + u.n, 0) + ' entries'),
     tile('Worth', sumMoney(ubCur), 'at your task rates'),
     tile('Invoiced in ' + yr, sumMoney(yrCur), inYear.length + (inYear.length === 1 ? ' invoice' : ' invoices')),
-    tile('Last invoice', last ? last.number || '—' : '—', last ? fmtDay(last.date) + ' · ' + last.client : 'none yet')));
+    tile('Unpaid', sumMoney(openCur), open.length ? (overdue ? overdue + ' overdue' : 'none overdue') : 'all paid')));
 
   m.append(h('h2', { class: 'sect' }, 'Not invoiced yet'));
   // GST: invoice services within 30 days of supplying them (Rule 47)
@@ -827,18 +876,28 @@ async function renderInvoices() {
   if (!invs.length) { m.append(h('div', { class: 'card empty-note' }, 'No invoices yet. When you bill a client, record it here and the time is marked as invoiced.')); return; }
   m.append(h('div', { class: 'card' }, h('table', { class: 'grid' },
     h('thead', null, h('tr', null, h('th', null, 'Number'), h('th', null, 'Issued'), h('th', null, 'Client'), h('th', null, 'Time covered'),
-      h('th', { class: 'r' }, 'Hours'), h('th', { class: 'r' }, 'Amount'), h('th', null, ''))),
-    h('tbody', null, invs.map((i) => h('tr', { class: 'click', ondblclick: () => editInvoiceModal(i) },
+      h('th', { class: 'r' }, 'Hours'), h('th', { class: 'r' }, 'Amount'), h('th', null, 'Status'), h('th', null, ''))),
+    h('tbody', null, invs.map((i) => h('tr', { class: 'click', ondblclick: () => call('openInvoice', { id: i.id }) },
       h('td', null, h('b', null, i.number || '—')),
       h('td', null, fmtDay(i.date)),
       h('td', null, i.client, i.project ? h('span', { class: 'muted' }, ' · ' + i.project) : null),
       h('td', { class: 'muted' }, i.n ? fmtPeriod(i.first, i.last) : 'no entries left'),
       h('td', { class: 'r', title: i.seconds_now !== i.seconds ? `Its entries now add up to ${fmtHours(i.seconds_now)} h` : null },
         fmtHours(i.seconds), i.seconds_now !== i.seconds ? ' *' : ''),
-      h('td', { class: 'r' }, money(i.amount, i.currency)),
+      h('td', { class: 'r', title: i.tax_pct ? `${money(i.total, i.currency)} with ${i.tax_pct}% tax` : null }, money(i.amount, i.currency)),
+      h('td', null, statusPill(i, res.today)),
       h('td', { class: 'r nowrap' },
-        h('button', { class: 'lnk', title: 'Open it in Tiny Tally as a new invoice, filled in', onclick: () => tallySend(i.id) }, 'Tiny Tally'),
-        h('button', { class: 'lnk', onclick: () => editInvoiceModal(i) }, 'Edit'))))))));
+        h('button', { class: 'lnk', title: 'See the invoice, save it as a PDF or print it', onclick: () => call('openInvoice', { id: i.id }) }, 'View'),
+        h('button', { class: 'lnk', onclick: () => editInvoiceModal(i) }, 'Edit'),
+        h('button', { class: 'lnk', title: 'Open it in Tiny Tally as a new invoice, filled in', onclick: () => tallySend(i.id) }, 'Tiny Tally'))))))));
+}
+
+const isOverdue = (i, t) => i.status !== 'paid' && i.due_date && i.due_date < t;
+function statusPill(i, t) {
+  if (i.status === 'paid') return h('span', { class: 'pill paid', title: i.paid_on ? 'Paid ' + fmtDay(i.paid_on) : null }, 'Paid');
+  if (isOverdue(i, t)) return h('span', { class: 'pill overdue', title: 'Was due ' + fmtDay(i.due_date) }, 'Overdue');
+  if (i.status === 'sent') return h('span', { class: 'pill sent', title: i.due_date ? 'Due ' + fmtDay(i.due_date) : null }, 'Sent');
+  return h('span', { class: 'pill' }, 'Draft');
 }
 
 async function tallySend(id) {
@@ -892,12 +951,13 @@ function invoiceModal(init) {
   };
   cSel.onchange = () => { fillProjects(null); numTouched = false; load(); };
   pSel.onchange = load; upTo.onchange = load;
-  const save = async (tally) => {
+  const save = async (then) => {
     if (!pre || !pre.n) { err.textContent = 'There’s no uninvoiced time to put on this invoice.'; return; }
     try {
-      await call('createInvoice', { client_id: Number(cSel.value), project_id: Number(pSel.value) || null, to: upTo.value || today,
-        number: num.value, date: date.value, amount: amt.value.trim(), notes: notes.value, tally });
+      const r = await call('createInvoice', { client_id: Number(cSel.value), project_id: Number(pSel.value) || null, to: upTo.value || today,
+        number: num.value, date: date.value, amount: amt.value.trim(), notes: notes.value, tally: then === 'tally' });
       closeModal();
+      if (then === 'view') call('openInvoice', { id: r.id });
     } catch (x) { err.textContent = errMsg(x); }
   };
   const md = openModal('New Invoice',
@@ -906,10 +966,11 @@ function invoiceModal(init) {
       box,
       h('div', { class: 'cols' }, h('div', null, ...field('Invoice number', num)), h('div', null, ...field('Issued on', date))),
       ...field('Amount billed', amt, 'Leave blank to use what the time is worth. Type the amount if you billed something else.'),
-      ...field('Notes', notes), err],
-    [spacer(), h('button', { class: 'btn', onclick: closeModal }, 'Cancel'),
-      h('button', { class: 'btn', onclick: () => save(false) }, 'Save'),
-      h('button', { class: 'btn primary', title: 'Save it here, then open it in Tiny Tally as a new invoice', onclick: () => save(true) }, 'Save & Open in Tiny Tally')]);
+      ...field('Notes', notes, 'Printed on the invoice.'), err],
+    [h('button', { class: 'btn ghost', title: 'Save it here, then open it in Tiny Tally as a new invoice', onclick: () => save('tally') }, 'Save & Open in Tiny Tally'),
+      spacer(), h('button', { class: 'btn', onclick: closeModal }, 'Cancel'),
+      h('button', { class: 'btn', title: 'Record it without opening the invoice', onclick: () => save() }, 'Save'),
+      h('button', { class: 'btn primary', title: 'Save it, then see the invoice to save as a PDF or print', onclick: () => save('view') }, 'Save & View Invoice')]);
   md.classList.add('wide');
   load();
 }
@@ -919,25 +980,39 @@ function editInvoiceModal(i) {
   const date = h('input', { class: 'in', type: 'date', value: i.date });
   const amt = h('input', { class: 'in num', value: i.amount_set ? String(i.amount) : '', placeholder: i.amount_set ? '' : money(i.amount, i.currency) + ', from the time' });
   const notes = h('textarea', { class: 'in', rows: 2, placeholder: 'Notes (optional)' }, i.notes);
+  const due = h('input', { class: 'in', type: 'date', value: i.due_date || '' });
+  const tax = h('div', { class: 'withunit' }, h('input', { class: 'in num', type: 'number', min: 0, max: 100, step: '0.01', value: i.tax_pct || 0 }), h('span', { class: 'u' }, '%'));
+  const st = h('select', { class: 'in' }, [['draft', 'Draft'], ['sent', 'Sent'], ['paid', 'Paid']].map(([v, l]) => h('option', { value: v, selected: i.status === v }, l)));
+  const paidOn = h('input', { class: 'in', type: 'date', value: i.paid_on || '' });
+  const paidF = h('div', null, ...field('Paid on', paidOn));
+  const showPaid = () => { paidF.style.display = st.value === 'paid' ? '' : 'none'; if (st.value === 'paid' && !paidOn.value) paidOn.value = today; };
+  st.onchange = showPaid; showPaid();
   const err = h('div', { class: 'err' });
   const save = async () => {
-    try { await call('updateInvoice', { id: i.id, number: num.value, date: date.value, amount: amt.value.trim(), notes: notes.value }); closeModal(); return true; }
-    catch (x) { err.textContent = errMsg(x); return false; }
+    try {
+      await call('updateInvoice', { id: i.id, number: num.value, date: date.value, amount: amt.value.trim(), notes: notes.value,
+        due_date: due.value, tax_pct: tax.firstChild.value, status: st.value, paid_on: paidOn.value });
+      closeModal(); return true;
+    } catch (x) { err.textContent = errMsg(x); return false; }
   };
   openModal('Invoice ' + (i.number || ''),
     [h('div', { class: 'invsum' },
       h('div', null, h('b', null, i.client), i.project ? h('span', { class: 'muted' }, ' · ' + i.project) : null),
       h('div', { class: 'muted' }, `${i.n} ${i.n === 1 ? 'entry' : 'entries'} · ${fmtHours(i.seconds)} h · ${i.n ? fmtPeriod(i.first, i.last) : 'no entries left'}`)),
     h('div', { class: 'cols' }, h('div', null, ...field('Invoice number', num)), h('div', null, ...field('Issued on', date))),
-    ...field('Amount billed', amt, 'Blank = what its time is worth at today’s rates.'),
-    ...field('Notes', notes), err],
+    h('div', { class: 'cols' }, h('div', null, ...field('Amount billed, before tax', amt)), h('div', null, ...field('Tax', tax))),
+    h('div', { class: 'hint' }, 'Leave the amount blank for what its time is worth at today’s rates.'),
+    h('div', { class: 'cols' }, h('div', null, ...field('Due', due)), h('div', null, ...field('Status', st))),
+    paidF,
+    ...field('Notes', notes, 'Printed on the invoice.'), err],
     [h('button', { class: 'btn danger ghost', onclick: async () => {
       if (await confirmDanger(`Delete invoice ${i.number || ''}?`, `Its ${i.n} ${i.n === 1 ? 'entry goes' : 'entries go'} back to not invoiced. The time itself stays.`)) {
         await call('deleteInvoice', { id: i.id }); closeModal();
       }
     } }, 'Delete'),
     spacer(),
-    h('button', { class: 'btn', onclick: async () => { if (await save()) tallySend(i.id); } }, 'Open in Tiny Tally'),
+    h('button', { class: 'btn ghost', onclick: async () => { if (await save()) tallySend(i.id); } }, 'Open in Tiny Tally'),
+    h('button', { class: 'btn', onclick: async () => { if (await save()) call('openInvoice', { id: i.id }); } }, 'View Invoice'),
     h('button', { class: 'btn', onclick: closeModal }, 'Cancel'),
     h('button', { class: 'btn primary', onclick: save }, 'Save')]);
 }
@@ -1050,7 +1125,7 @@ async function harvestInvoicesModal(ids) {
       for (const g of groups.values()) {
         for (const { r, list } of split(g).out) {
           if (!list.length) continue;
-          await call('createInvoice', { entry_ids: list.map((e) => e.id), number: r.num.value, date: r.date.value, amount: r.amt.value.trim(), notes: 'Imported from Harvest' });
+          await call('createInvoice', { entry_ids: list.map((e) => e.id), number: r.num.value, date: r.date.value, amount: r.amt.value.trim(), notes: 'Imported from Harvest', status: 'paid' });
         }
       }
       closeModal(); go('invoices');

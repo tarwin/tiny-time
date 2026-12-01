@@ -95,6 +95,36 @@ export function termsLabel(days) {
   return t ? t[1] : `Net ${days} (custom)`;
 }
 
+// ── invoices: what each country calls things ────────────────────────────────
+// title: what the document is called when you're registered for tax (some
+// countries require "Tax Invoice"). zero: the tax line when a registered
+// business charges none, e.g. on an export.
+export const COUNTRIES = {
+  AU: { name: 'Australia', idLabel: 'ABN', tax: 'GST', reg: 'Registered for GST', title: 'Tax Invoice', zero: 'GST-free' },
+  CA: { name: 'Canada', idLabel: 'Business Number', tax: 'GST/HST', reg: 'Registered for GST/HST', title: 'Invoice', zero: 'GST/HST 0% (zero-rated)' },
+  IN: { name: 'India', idLabel: 'GSTIN', tax: 'GST', reg: 'Registered for GST', title: 'Tax Invoice', zero: 'GST 0%' },
+  NZ: { name: 'New Zealand', idLabel: 'GST number', tax: 'GST', reg: 'Registered for GST', title: 'Tax Invoice', zero: 'GST 0% (zero-rated)' },
+  GB: { name: 'United Kingdom', idLabel: 'VAT number', tax: 'VAT', reg: 'Registered for VAT', title: 'Invoice', zero: 'VAT 0%' },
+  US: { name: 'United States', idLabel: 'EIN', tax: 'Sales tax', reg: null, title: 'Invoice', usDates: true },
+  '': { name: 'Somewhere else', idLabel: 'Tax ID', tax: 'Tax', reg: null, title: 'Invoice' },
+};
+export const countryOf = (code) => COUNTRIES[code] || COUNTRIES[''];
+// "30 Nov 2026", or in the US "Nov 30, 2026"
+export function fmtDate(s, us) {
+  if (!s) return '';
+  const d = parseYmd(s);
+  return us ? `${MON[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+// India's GST state codes (from Tiny Tally's shared/india.ts)
+export const IN_STATES = { '01': 'Jammu and Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand',
+  '06': 'Haryana', '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh',
+  '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram', '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal',
+  '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat',
+  '26': 'Dadra and Nagar Haveli and Daman and Diu', '27': 'Maharashtra', '29': 'Karnataka', '30': 'Goa', '31': 'Lakshadweep',
+  '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry', '35': 'Andaman and Nicobar Islands', '36': 'Telangana',
+  '37': 'Andhra Pradesh', '38': 'Ladakh', '97': 'Other Territory' };
+
 // ── catalog helpers ──────────────────────────────────────────────────────────
 export function indexCatalog(cat) {
   const clients = Object.fromEntries(cat.clients.map((c) => [c.id, c]));
@@ -143,7 +173,8 @@ const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden=
 <symbol id="i-stop" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1.6" fill="currentColor"/></symbol>
 <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
 <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 16.5V11M12 16.5V6.5M17 16.5v-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
-<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.6v2.3M12 18.1v2.3M20.4 12h-2.3M5.9 12H3.6M18 6l-1.6 1.6M7.6 16.4L6 18M18 18l-1.6-1.6M7.6 7.6L6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.3 3.2h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.6l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.6L4.2 8.6l1.7-2.9 2.3.8 1.6-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.6 9.6a2.5 2.5 0 014.8.9c0 1.7-2.4 2.2-2.4 3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="16.9" r="1.1" fill="currentColor"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 11v5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="7.9" r="1.15" fill="currentColor"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6M15.5 6.2a3 3 0 010 5.6M17.5 14.6c1.6.5 2.7 2 3 4.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>

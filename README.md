@@ -52,11 +52,11 @@ closed. Restarting an entry from an earlier day starts a fresh copy today.
 
 | | fields |
 |---|---|
-| **Client** | name, address, currency, payment terms (Net 0/7/14/15/30/45/60/90 or custom days), tax %, discount %, and for India a GSTIN, state code, country and SAC |
+| **Client** | name, address, currency, payment terms (Net 0/7/14/15/30/45/60/90 or custom days), tax %, discount %, their tax ID, and for India a state code, country and SAC |
 | **Project** | name, client, color, its tasks, and optionally its own rate for any of them |
 | **Task** | name, rate per hour, *common* (added automatically to every new project; optionally to all existing ones) |
 | **Entry** | date, project, task, notes, seconds, started_at |
-| **Invoice** | client, optional project, number, issue date, notes, the hours and amount billed (copied in when it's made), and the entries it covers |
+| **Invoice** | client, optional project, number, issue date, due date, notes, the hours, amount and tax % billed (copied in when it's made), status (draft, sent or paid) and the day it was paid, and the entries it covers |
 
 Anything with time logged against it can be archived but not deleted. Amounts use the
 task's rate (or the project's own rate for it) in the client's currency. The report's billing summary applies each client's
@@ -67,11 +67,23 @@ Data lives in one SQLite file, `tinytime.db`, in the app's data folder
 the path.
 
 **Invoices.** Invoices (in the sidebar) shows what isn't invoiced yet for each project, and
-since which invoice. An invoice here is only a record: *invoiced these entries, as number N,
-on date D, for this amount*. Tiny Time doesn't make PDFs or track payments. Recording one
-marks its entries as invoiced. Reports can filter by invoiced or not, and the Harvest export
+since which invoice, and every invoice with its status: draft, sent, overdue (sent and past
+its due date) or paid. Making one marks its entries as invoiced. *View* opens the invoice
+itself in its own window, to print or save as a PDF; saving a PDF marks a draft as sent. Reports can filter by invoiced or not, and the Harvest export
 fills in `Invoiced?`. Restarting a timer on an invoiced entry starts a fresh copy, so billed
 time never grows. Deleting an invoice puts its time back to not invoiced.
+
+**The invoice.** Your details for it are in Settings → *You, on your invoices*: country, name,
+tax ID, whether you're registered for GST or VAT, address, how to pay you, a footer, paper size
+and a logo. The layout is fixed and the country sets the wording: a registered business in
+Australia, New Zealand or India gets "Tax Invoice"; the tax line is GST, VAT, GST/HST or sales
+tax; the US gets Letter paper and US dates. The text boxes take `{number}`, `{date}`,
+`{due_date}`, `{total}`, `{client}`, `{project}` and `{period}`, `**bold**`, and clickable links.
+Lines are one per project · task, and always add up to the invoice's amount.
+`invoicedoc.js` builds the data and `invoice.js` draws it. On macOS tinyjs's `printToPDF`
+makes one page the size of the page's content, so the PDF is drawn in a hidden window exactly
+one sheet in size (595 × 842 pt for A4); an invoice too long for one sheet comes out as one
+taller page. *Print…* paginates normally.
 
 **Tiny Tally.** *Save & Open in Tiny Tally* (or *Tiny Tally* on any invoice) writes a
 `.tallyinvoice` file and opens it. Tiny Tally shows it as a new invoice, filled in with one
@@ -80,11 +92,14 @@ adjustment line if you typed a different amount. You check it and save it there.
 reads the other's database. The file format is described in Tiny Tally's
 `src/shared/invoiceHandoff.ts`.
 
-**India.** Settings → *I bill from India* follows GST's invoice rules: numbers of up to 16
-letters, digits, hyphens or slashes, unique in the financial year; a number with the year in
-it (`INV/2026-27/001`) starts again each April; the Invoices page counts from April and flags
-time older than 30 days. Clients get GST fields, which go to Tiny Tally with the invoice. The
-tax itself is worked out in Tiny Tally.
+**India.** Country *India* (Settings → *You, on your invoices*) follows GST's invoice rules:
+numbers of up to 16 letters, digits, hyphens or slashes, unique in the financial year; a number
+with the year in it (`INV/2026-27/001`) starts again each April; the Invoices page counts from
+April and flags time older than 30 days. Clients get GST fields. The invoice shows both
+GSTINs, the place of supply, the SAC, CGST and SGST within your state or IGST across states,
+the export endorsement for clients abroad (under LUT when the tax is 0%), and a line for the
+authorised signatory. Before 0.5 this was a switch, *I bill from India*, which now sets the
+country.
 
 **Harvest.** *Import & Export* (in the sidebar, above Settings) → *Import from Harvest…*
 reads the CSV from Harvest's Reports → Detailed time → Export. It shows a preview first.
@@ -110,6 +125,8 @@ src/backend/main.js     tray, window lifecycle, api, idle detection, hotkeys
 src/backend/db.js       sqlite schema + queries
 src/backend/harvest.js  Harvest CSV parse + export
 src/backend/tally.js    invoice → .tallyinvoice hand-off for Tiny Tally
+src/backend/invoicedoc.js  an invoice's printable data: lines, tax, totals
+src/frontend/invoice.*  the printable invoice: preview window, and the hidden PDF window (invoice-pdf.html)
 src/backend/traypng.js  hand-rolled tray PNGs: the macOS pill (from Till), the square icon
 src/frontend/popover.*  the tray popover
 src/frontend/app.*      the dashboard

@@ -19,6 +19,7 @@ import * as db from './db.js';
 import { renderTrayPNG, renderTraySquarePNG } from './traypng.js';
 import { parseHarvest, toHarvestCSV, parseInvoices, INVOICE_PROMPT } from './harvest.js';
 import { handoff } from './tally.js';
+import { invoiceDoc } from './invoicedoc.js';
 
 const POP = { w: 380, h: 520 };
 // macOS gets the two-zone pill in the menu bar. Windows and Linux trays are
@@ -31,7 +32,10 @@ const HELP_URL = 'https://apps.tarwin.art/tiny-time/docs/';
 
 let app;
 const DEFAULT_ACCENT = '#22a676';
-let prefs = { idleEnabled: true, idleMinutes: 10, weekStart: 1, india: false, accent: DEFAULT_ACCENT, appearance: 'system', shortcuts: {}, harvestName: { first: '', last: '' } };
+// business: you, as your invoices show you. india follows business.country.
+const BUSINESS = { country: '', name: '', tax_id: '', registered: false, from: '', payment: '', footer: '', paper: '', logo: '' };
+const COUNTRIES = ['AU', 'CA', 'GB', 'IN', 'NZ', 'US'];
+let prefs = { idleEnabled: true, idleMinutes: 10, weekStart: 1, india: false, accent: DEFAULT_ACCENT, appearance: 'system', shortcuts: {}, harvestName: { first: '', last: '' }, business: { ...BUSINESS } };
 const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const accentRGB = () => { const h = isHex(prefs.accent) ? prefs.accent : DEFAULT_ACCENT; return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
 let popState = 'closed';                 // 'closed' | 'hidden' | 'shown'
@@ -72,7 +76,7 @@ const fmtHM = (s) => Math.floor(s / 3600) + ':' + pad(Math.floor((s % 3600) / 60
 // ── broadcast ────────────────────────────────────────────────────────────────
 function changed() {
   updateTray();
-  if (popState !== 'closed' || appOpen) app.push('changed', {});
+  if (popState !== 'closed' || appOpen || invOpen) app.push('changed', {});
 }
 
 // ── tray ─────────────────────────────────────────────────────────────────────
@@ -468,6 +472,7 @@ export const api = {
     if (patch.accent !== undefined) prefs.accent = isHex(patch.accent) ? patch.accent.toLowerCase() : DEFAULT_ACCENT;
     if (patch.appearance !== undefined) prefs.appearance = ['light', 'dark'].includes(patch.appearance) ? patch.appearance : 'system';
     if (patch.harvestName !== undefined) prefs.harvestName = { first: String(patch.harvestName.first || '').trim().slice(0, 100), last: String(patch.harvestName.last || '').trim().slice(0, 100) };
+    if (patch.business && typeof patch.business === 'object') setBusiness(patch.business);
     await save('prefs', prefs);
     if (patch.accent !== undefined) updateTray(true);
     if (patch.accent !== undefined || patch.appearance !== undefined) app.push('theme', { accent: prefs.accent, appearance: prefs.appearance });
@@ -488,12 +493,109 @@ export const api = {
     db.seed(today()); changed(); return true;
   },
   wipeAll: async () => { db.wipe(); changed(); return true; },
-  openHelp: async () => { openHelp(); return true; },
+  openHelp: async ({ page } = {}) => { openHelp(page); return true; },
+
+  // the printable invoice
+  openInvoice: async ({ id: x }) => { openInvoice(id(x)); return true; },
+  invHello: async () => { const v = invPending; invPending = null; return { id: v, accent: prefs.accent, appearance: prefs.appearance }; },
+  invoiceDoc: async ({ id: x }) => docFor(id(x)),
+  setInvoiceStatus: async ({ id: x, status, paid_on }) => { db.setInvoiceStatus(id(x), status, paid_on); changed(); return true; },
+  saveInvoicePDF: async ({ id: x }) => saveInvoicePDF(id(x)),
+  pdfHello: async () => (pdfJob ? { id: pdfJob.id, path: pdfJob.path, accent: prefs.accent } : null),
+  pdfDone: async ({ error } = {}) => { if (pdfJob) pdfJob.finish(error ? new Error(String(error)) : null); return true; },
+  chooseLogo: async () => {
+    const path = await app.dialog.openFile({ types: ['png', 'jpg', 'jpeg', 'svg', 'webp'] });
+    if (!path) return null;
+    const bytes = await tjs.readFile(path);
+    if (bytes.length > 512 * 1024) throw new Error('That image is over 512 KB. A logo for an invoice can be much smaller: try a PNG about 600 pixels wide.');
+    const ext = path.toLowerCase().split('.').pop();
+    const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    prefs.business.logo = `data:${mime};base64,` + btoa(bin);
+    await save('prefs', prefs);
+    changed();
+    return prefs.business.logo;
+  },
   quit: async () => { app.quit(); },
 };
 
-// the user guide on the microsite
-function openHelp() { Promise.resolve().then(() => app.shell.open(HELP_URL)).catch(() => {}); }
+// the user guide on the microsite; page is a guide slug, e.g. 'invoices' or
+// 'clients-projects-tasks#tasks', and anything else opens the front page
+function openHelp(page) {
+  const url = HELP_URL + (typeof page === 'string' && /^[a-z-]+(#[a-z0-9-]+)?$/.test(page) ? page : '');
+  Promise.resolve().then(() => app.shell.open(url)).catch(() => {});
+}
+
+// ── the printable invoice ────────────────────────────────────────────────────
+function setBusiness(b) {
+  const t = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+  const cur = prefs.business;
+  const next = { ...cur };
+  if (b.country !== undefined) next.country = COUNTRIES.includes(b.country) ? b.country : '';
+  if (b.name !== undefined) next.name = t(b.name, 200);
+  if (b.tax_id !== undefined) next.tax_id = t(b.tax_id, 30);
+  if (b.registered !== undefined) next.registered = !!b.registered;
+  for (const k of ['from', 'payment', 'footer']) if (b[k] !== undefined) next[k] = String(b[k] || '').slice(0, 2000).replace(/\s+$/, '');
+  if (b.paper !== undefined) next.paper = ['a4', 'letter'].includes(b.paper) ? b.paper : '';
+  if (b.logo !== undefined && !b.logo) next.logo = '';
+  prefs.business = next;
+  prefs.india = next.country === 'IN';
+  db.setIndia(prefs.india);
+}
+// a sheet the size of the paper, in points: on macOS the PDF is one page the
+// size of the page's content, so the window that makes it is exactly that
+const PAPER = { a4: { w: 595, h: 842 }, letter: { w: 612, h: 792 } };
+const paperOf = (b) => b.paper || (['US', 'CA'].includes(b.country) ? 'letter' : 'a4');
+
+function docFor(iid) {
+  const inv = db.invoice(iid);
+  if (!inv) throw new Error('That invoice no longer exists.');
+  const b = prefs.business;
+  return { ...invoiceDoc(inv, db.client(inv.client_id), db.invoiceEntries(iid)), business: { ...b, paper: paperOf(b) }, today: today() };
+}
+
+let invPending = null;
+function openInvoice(iid) {
+  const inv = db.invoice(iid);
+  if (!inv) return;
+  if (invOpen) { app.window('inv').push('invoice', { id: iid }); try { app.window('inv').show(); } catch (e) {} return; }
+  invOpen = true; invPending = iid;
+  app.win.open('inv', { page: 'invoice.html', title: 'Invoice', size: '900x1000', minSize: '700x500' });
+}
+let invOpen = false;
+
+const fileSafe = (s) => s.replace(/[\\/:*?"<>|]+/g, '-');
+async function saveInvoicePDF(iid) {
+  const inv = db.invoice(iid);
+  if (!inv) throw new Error('That invoice no longer exists.');
+  const cl = db.client(inv.client_id);
+  const to = await app.dialog.saveFile({ types: ['pdf'], name: fileSafe(`Invoice ${inv.number || inv.id} - ${cl ? cl.name : ''}`.trim()) + '.pdf' });
+  if (!to) return null;
+  await renderPDF(iid, to);
+  // saved to send: a draft becomes sent
+  if (inv.status === 'draft') { db.setInvoiceStatus(iid, 'sent'); changed(); }
+  try { await app.shell.reveal(to); } catch (e) {}
+  return { path: to };
+}
+
+// A hidden window, exactly one sheet of paper, draws the invoice and writes
+// the PDF itself (invoice.js), then says so with pdfDone.
+let pdfJob = null;
+function renderPDF(iid, path) {
+  return new Promise((resolve, reject) => {
+    if (pdfJob) { reject(new Error('Another PDF is still being saved.')); return; }
+    const finish = (err) => {
+      clearTimeout(timer); pdfJob = null;
+      try { app.window('invpdf').close(); } catch (e) {}
+      if (err) reject(err); else resolve(path);
+    };
+    const timer = setTimeout(() => finish(new Error('Saving the PDF took too long.')), 20_000);
+    pdfJob = { id: iid, path, finish };
+    const p = PAPER[paperOf(prefs.business)];
+    app.win.open('invpdf', { page: 'invoice-pdf.html', title: 'Invoice PDF', size: `${p.w}x${p.h}`, show: false });
+  });
+}
 
 // ── Tiny Tally ───────────────────────────────────────────────────────────────
 // Write the invoice as a .tallyinvoice file and open it: Tiny Tally picks it up
@@ -620,6 +722,8 @@ export function onMenu(mid) {
 
 export function onWindowClosed(wid) {
   if (wid === 'pop') { popState = 'closed'; clearTimeout(popCloseTimer); popCloseTimer = null; modalOpen = false; }
+  if (wid === 'inv') invOpen = false;
+  if (wid === 'invpdf' && pdfJob) pdfJob.finish(new Error('The PDF window closed before the PDF was saved.'));
   if (wid === 'app') {
     appOpen = false;
     try { app.presence('menubar'); } catch (e) {}
@@ -638,13 +742,16 @@ export async function init(a) {
   try { const t = (await app.paths()).temp; if (t) tmpDir = t.replace(/[\\/]$/, ''); } catch (e) {}
   if (!TOUR) try {
     const saved = await app.store.get('prefs');
-    if (saved && typeof saved === 'object') prefs = { ...prefs, ...saved, shortcuts: { ...(saved.shortcuts || {}) }, harvestName: { first: '', last: '', ...(saved.harvestName || {}) } };
+    if (saved && typeof saved === 'object') prefs = { ...prefs, ...saved, shortcuts: { ...(saved.shortcuts || {}) }, harvestName: { first: '', last: '', ...(saved.harvestName || {}) },
+      // before 0.5, India was its own switch
+      business: { ...BUSINESS, ...(saved.india && !(saved.business || {}).country ? { country: 'IN' } : {}), ...(saved.business || {}) } };
   } catch (e) {}
   if (!TOUR) try {
     const pw = await app.store.get('popwin');
     if (pw && pw.detached && pw.rect) { detached = true; detRect = pw.rect; }
   } catch (e) {}
   await db.open(TOUR || (await app.paths()).data);
+  prefs.india = prefs.business.country === 'IN';
   db.setIndia(prefs.india);
   for (const sid of SC_IDS) if (prefs.shortcuts[sid]) { try { app.hotkey.register(sid, prefs.shortcuts[sid]); } catch (e) {} }
 
@@ -697,18 +804,20 @@ async function runTour() {
   // one past invoice, so the Invoices page has history as well as unbilled time
   const acme = db.catalog().clients.find((c) => c.name === 'Acme Corp');
   const ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
-  if (acme) db.createInvoice({ client_id: acme.id, to: ago(22), number: 'ACME-0041', date: ago(20) });
-  prefs = { ...prefs, accent: DEFAULT_ACCENT, appearance: 'light', weekStart: 1 };
+  const acmeInv = acme ? db.createInvoice({ client_id: acme.id, to: ago(22), number: 'ACME-0041', date: ago(20), status: 'sent' }) : null;
+  prefs = { ...prefs, accent: DEFAULT_ACCENT, appearance: 'light', weekStart: 1, business: { ...BUSINESS, country: 'AU', name: 'Sam Rivera Design',
+    tax_id: '51 824 753 556', registered: true, from: '12 Example Street\nFitzroy VIC 3065\nsam@example.com',
+    payment: 'Example Bank · BSB 062-000 · Account 1234 5678\nPlease use **{number}** as the reference.', footer: 'Thank you for your business!' } };
   updateTray(true);
   let seq = 0;
   const theme = async (appearance, accent = DEFAULT_ACCENT) => {
     prefs.appearance = appearance; prefs.accent = accent;
     updateTray(true); app.push('theme', { accent, appearance }); await sleep(400);
   };
-  const shot = async (name, win) => {
+  const shot = async (name, win, title) => {
     await sleep(900);
     seq++;
-    await tjs.writeFile(TOUR + '/shot.json', enc.encode(JSON.stringify({ seq, name, win })));
+    await tjs.writeFile(TOUR + '/shot.json', enc.encode(JSON.stringify({ seq, name, win, title })));
     for (let i = 0; i < 300 && !(await exists(TOUR + '/done-' + seq)); i++) await sleep(100);
   };
   const tour = (w, step) => app.window(w).push('tour', step);
@@ -739,6 +848,11 @@ async function runTour() {
   openApp('invoices'); await shot('invoices', 'app');
   tour('app', { modal: 'invoice' }); await shot('invoice', 'app');
   tour('app', { modal: null });
+  if (acmeInv) {
+    openInvoice(acmeInv); await sleep(1200); await shot('invoice-view', 'inv', 'Invoice ACME-0041 · Acme Corp');
+    try { await renderPDF(acmeInv, TOUR + '/invoice.pdf'); } catch (e) { console.log('tour pdf: ' + e.message); }
+    try { app.window('inv').close(); } catch (e) {}
+  }
   openApp('data'); await shot('import-export', 'app');
   await theme('light', '#6250d6');
   openApp('settings'); await shot('settings', 'app');
