@@ -119,4 +119,8 @@ src/frontend/lib.js     shared page helpers + icon sprite
 Dev shortcut: `TINYTIME_OPEN=reports tinyjs dev` (or `pop`, `time`, `clients`, …) opens a
 window at launch.
 
+The user guide is at [apps.tarwin.art/tiny-time/docs](https://apps.tarwin.art/tiny-time/docs/),
+built from `guide/` (VitePress; the only part with npm dependencies, kept in
+`guide/package.json`). Help › Tiny Time Help opens it.
+
 Releasing: see [RELEASING.md](RELEASING.md).

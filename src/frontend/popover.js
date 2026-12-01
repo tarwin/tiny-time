@@ -193,6 +193,7 @@ function openGear(anchor) {
     item('Clients, Projects & Tasks', () => call('openApp', { view: 'projects' })),
     h('div', { class: 'sep' }),
     item('Settings…', () => call('openApp', { view: 'settings' })),
+    item('Tiny Time Help', () => call('openHelp')),
     item('Quit Tiny Time', () => call('quit'), { key: keyLabel('Q') }));
   const a = anchor.getBoundingClientRect();
   $('popLayer').appendChild(pop);

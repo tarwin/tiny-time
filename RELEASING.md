@@ -40,10 +40,21 @@ Platform differences, all handled in the app:
    starts with `art.tarwin.`.
 6. Microsite: apps.tarwin.art/tiny-time picks the release up by itself
    (download buttons per platform, version and notes come from the latest
-   GitHub release). For new screenshots: `sh scripts/screenshots.sh` (demo
-   data in a temp folder; your own data is left alone), then
-   `sh scripts/web-shots.sh`, and commit `tiny-time/shots/` in
-   `../tarwin-apps-microsites`.
+   GitHub release).
+7. Docs: `sh scripts/publish-docs.sh`. It builds the user guide (`guide/`,
+   VitePress) and pushes it to `../tarwin-apps-microsites` (or `MICROSITE`)
+   at `tiny-time/docs/`, which Help › Tiny Time Help opens. The microsite
+   must have no uncommitted changes. Update the guide for anything new
+   first: `cd guide && npm install && npm run dev` to preview.
+
+## Screenshots
+
+`sh scripts/screenshots.sh` runs the tour (`runTour` in `src/backend/main.js`)
+on demo data in a temp folder, so your own data is left alone. Then
+`sh scripts/web-shots.sh` writes the guide's WebPs to `guide/public/shots/`
+and refreshes the ones the microsite already shows in `tiny-time/shots/`.
+Commit both repos. The tour skips the windows of an installed copy running
+from /Applications, but a second timer shows in the menu bar while it runs.
 
 To build Linux locally instead of in CI (Docker):
 

@@ -27,6 +27,7 @@ let IS_MAC = true;                       // set in init from app.system.os()
 const POP_MAX_W = 560, POP_MIN_H = 430;  // torn-off resize bounds
 const POP_CLOSE_AFTER = 45_000;          // ms hidden before the popover's WebView is torn down
 const SC_IDS = ['sc_pop', 'sc_timer', 'sc_new', 'sc_app'];
+const HELP_URL = 'https://apps.tarwin.art/tiny-time/docs/';
 
 let app;
 const DEFAULT_ACCENT = '#22a676';
@@ -487,8 +488,12 @@ export const api = {
     db.seed(today()); changed(); return true;
   },
   wipeAll: async () => { db.wipe(); changed(); return true; },
+  openHelp: async () => { openHelp(); return true; },
   quit: async () => { app.quit(); },
 };
+
+// the user guide on the microsite
+function openHelp() { Promise.resolve().then(() => app.shell.open(HELP_URL)).catch(() => {}); }
 
 // ── Tiny Tally ───────────────────────────────────────────────────────────────
 // Write the invoice as a .tallyinvoice file and open it: Tiny Tally picks it up
@@ -608,6 +613,7 @@ export function onHotkey(hid) {
 
 export function onMenu(mid) {
   if (mid === 'settings') openApp('settings');
+  else if (mid === 'help') openHelp();
   else if (mid && mid.startsWith('view:')) openApp(mid.slice(5));
   else if (mid === 'new') openApp('new');
 }
@@ -654,6 +660,7 @@ export async function init(a) {
       { id: 'view:data', label: 'Import & Export', key: '6' },
       ...(IS_MAC ? [] : [{ separator: true }, { id: 'settings', label: 'Settings', key: ',' }]),
     ] },
+    { title: 'Help', items: [{ id: 'help', label: 'Tiny Time Help' }] },
   ]);
 
   try { upd.current = (await app.info()).version || ''; } catch (e) {}
@@ -687,6 +694,10 @@ async function runTour() {
   const enc = new TextEncoder();
   db.seed(today());
   db.tourToday(today());
+  // one past invoice, so the Invoices page has history as well as unbilled time
+  const acme = db.catalog().clients.find((c) => c.name === 'Acme Corp');
+  const ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
+  if (acme) db.createInvoice({ client_id: acme.id, to: ago(22), number: 'ACME-0041', date: ago(20) });
   prefs = { ...prefs, accent: DEFAULT_ACCENT, appearance: 'light', weekStart: 1 };
   updateTray(true);
   let seq = 0;
@@ -725,6 +736,10 @@ async function runTour() {
   openApp('projects'); tour('app', { modal: 'project' }); await shot('project', 'app');
   tour('app', { modal: null });
   openApp('tasks'); await shot('tasks', 'app');
+  openApp('invoices'); await shot('invoices', 'app');
+  tour('app', { modal: 'invoice' }); await shot('invoice', 'app');
+  tour('app', { modal: null });
+  openApp('data'); await shot('import-export', 'app');
   await theme('light', '#6250d6');
   openApp('settings'); await shot('settings', 'app');
   await tjs.writeFile(TOUR + '/finished', enc.encode('1'));

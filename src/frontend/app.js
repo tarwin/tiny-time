@@ -802,7 +802,7 @@ async function renderInvoices() {
   m.append(h('div', { class: 'tiles' },
     tile('Not invoiced', fmtHours(ub.reduce((a, u) => a + u.seconds, 0)) + ' h', ub.reduce((a, u) => a + u.n, 0) + ' entries'),
     tile('Worth', sumMoney(ubCur), 'at your task rates'),
-    tile('Invoiced in ' + yr, sumMoney(yrCur), inYear.length + ' invoices'),
+    tile('Invoiced in ' + yr, sumMoney(yrCur), inYear.length + (inYear.length === 1 ? ' invoice' : ' invoices')),
     tile('Last invoice', last ? last.number || '—' : '—', last ? fmtDay(last.date) + ' · ' + last.client : 'none yet')));
 
   m.append(h('h2', { class: 'sect' }, 'Not invoiced yet'));
@@ -1097,6 +1097,7 @@ tiny.api.on('tour', async (t) => {
   if (t.preset) { S.rep.preset = t.preset; await refresh(); }
   if ('modal' in t) {
     if (!t.modal) closeModal();
-    else { if (!cat) await refresh(); if (t.modal === 'client') clientModal(cat.clients[0]); if (t.modal === 'project') projectModal(cat.projects[0]); }
+    else { if (!cat) await refresh(); if (t.modal === 'client') clientModal(cat.clients[0]); if (t.modal === 'project') projectModal(cat.projects[0]);
+      if (t.modal === 'invoice') { const c = cat.clients.find((x) => x.name === 'Northwind GmbH') || cat.clients[0]; invoiceModal({ client_id: c.id }); } }
   }
 });

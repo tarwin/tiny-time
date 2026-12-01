@@ -107,7 +107,7 @@ const entry = {
     'dashboard for a weekly timesheet, **reports with charts**, a billing summary that applies each client\'s currency, discount, ' +
     'tax and payment terms, and CSV export. Idle detection, global shortcuts, light and dark, and any accent color. ' +
     'With no window open there\'s no web view running at all, so it uses about **26 MB**. Everything stays in one SQLite file ' +
-    'on your Mac, with no account and nothing in the cloud.',
+    'on your Mac, with no account and nothing in the cloud. There\'s a [user guide](https://apps.tarwin.art/tiny-time/docs/).',
   ...macArm,
   screenshot: 'https://apps.tarwin.art/tiny-time/shots/popover.webp',
   icon: `${RAW}/shelf/src/frontend/icons/${config.name}.png`,

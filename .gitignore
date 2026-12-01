@@ -3,3 +3,6 @@ dist/
 .DS_Store
 release/
 screenshots/
+guide/node_modules/
+guide/.vitepress/dist/
+guide/.vitepress/cache/
