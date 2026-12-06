@@ -140,7 +140,7 @@ onMounted(async () => {
   </div>
   <div class="work" :style="{ '--panel-w': panelW + 'px' }">
     <aside v-if="panelOpen && doc" class="panel">
-      <StylePanel ref="panel" :business="doc.business" @close="togglePanel" @business="setBusiness" @live="panelCss = $event" />
+      <StylePanel ref="panel" :business="doc.business" :title="doc.sample ? 'Invoice styles' : 'Invoice ' + (doc.invoice.number || '') + ' - ' + doc.client.name" @close="togglePanel" @business="setBusiness" @live="panelCss = $event" />
     </aside>
     <div v-if="panelOpen && doc" :class="'split' + (dragging ? ' drag' : '')" role="separator" aria-orientation="vertical"
       tabindex="0" title="Drag to resize" @pointerdown.prevent="startDrag" @keydown="nudge" @dblclick="panelW = clampW(420)"></div>

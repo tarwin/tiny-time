@@ -507,7 +507,7 @@ export const api: ApiImpl = {
     await tjs.writeFile(await invoiceCSSPath(), bytes);
     return true;
   },
-  editInvoiceCSS: async () => editInvoiceCSS(),
+  exportInvoiceHTML: async (p) => exportInvoiceHTML(p),
   revealInvoiceCSS: async () => { try { await app.shell.reveal(await invoiceCSSPath()); } catch (e) {} return true; },
   setInvoiceStatus: async ({ id: x, status, paid_on }) => { db.setInvoiceStatus(id(x), status, paid_on || ''); changed(); return true; },
   saveInvoicePDF: async ({ id: x }) => saveInvoicePDF(id(x)),
@@ -575,12 +575,41 @@ async function readInvoiceCSS() {
     return new TextDecoder().decode(bytes.length > CSS_MAX ? bytes.subarray(0, CSS_MAX) : bytes);
   } catch (e) { return ''; }
 }
-async function editInvoiceCSS() {
-  const path = await invoiceCSSPath();
-  if (!(await exists(path))) await tjs.writeFile(path, new TextEncoder().encode(STARTER));
-  // no app for .css files: show it in the file manager instead
-  try { await app.shell.open(path); } catch (e) { await app.shell.reveal(path); }
-  return path;
+// The sheet as a web page, to style in a browser or another editor. It links
+// to your invoice-style.css itself, not a copy: edit that file, reload the
+// page, and the invoice in Tiny Time changes too.
+async function exportInvoiceHTML({ sheet, base, title, paper }: { sheet: string; base: string; title: string; paper: string }) {
+  const css = await invoiceCSSPath();
+  if (!(await exists(css))) await tjs.writeFile(css, new TextEncoder().encode(STARTER));
+  const to = await app.dialog.saveFile({ types: ['html'], name: fileSafe(title) + '.html' });
+  if (!to) return null;
+  const esc = (x: string) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const slashes = css.replace(/\\/g, '/');
+  const href = 'file://' + (slashes.startsWith('/') ? '' : '/') + encodeURI(slashes).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(title)}</title>
+<!-- Tiny Time's own invoice styles. Changes here stay in this file. -->
+<style>
+@page { size: ${paper === 'letter' ? 'letter' : 'A4'}; margin: 0; }
+html { background: #e9e9ec; }
+body { margin: 0; padding: 32px 16px; }
+.sheet { margin: 0 auto; zoom: 1.3; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+@media print { html { background: #fff; } body { padding: 0; } .sheet { zoom: 1.3333; box-shadow: none; min-height: 0; } }
+${base}
+</style>
+<!-- Your CSS: the invoice-style.css Tiny Time uses. Edit it and reload. -->
+<link rel="stylesheet" href="${esc(href)}">
+</head>
+<body>
+${sheet}
+</body>
+</html>
+`;
+  await tjs.writeFile(to, new TextEncoder().encode(html));
+  return { path: to };
 }
 
 // id 0 is the sample invoice; style: true opens the style panel beside it

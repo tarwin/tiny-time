@@ -94,7 +94,9 @@ Pick a style in **Settings › You, on your invoices › Style**. It changes eve
 
 To go further, write CSS in **Your CSS**, under the style menu in the same panel. The invoice changes as you type, and it saves by itself (<kbd>⌘S</kbd> saves at once and <kbd>⌘F</kbd> searches; Ctrl on Windows and Linux). The editor colors your CSS and suggests properties and values as you type. Whatever you write goes on top of the style you picked. **Add it on top of the style** turns it on and off.
 
-It's kept in a file called `invoice-style.css` in Tiny Time's data folder. **Open in Editor…** opens it in your own text editor instead: save there, switch back to the invoice, and it updates.
+It's kept in a file called `invoice-style.css` in Tiny Time's data folder. To work somewhere else, click **Export HTML…**: it saves the invoice as a web page that uses that same file. Open the page in a browser and `invoice-style.css` in any editor. Reload the page to see your changes, and switch back to Tiny Time to see them on the invoice too.
+
+On a Mac with Apple Intelligence turned on (macOS 26 or later), a box above the editor takes a request in plain words, such as "make the title smaller" or "put the totals in a grey box". The on-device model writes the CSS and adds it at the end of yours, under a comment with your request. Nothing leaves your Mac. **Undo** takes it back out. The model is small, so check what it wrote: it gets simple changes right more often than big ones.
 
 The file starts with a list of everything you can style, and a few ideas you can turn on. For example:
 

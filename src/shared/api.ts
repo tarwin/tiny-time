@@ -79,7 +79,9 @@ export interface Api {
   chooseLogo(): string | null;
   getInvoiceCSS(): { css: string; path: string; starter?: boolean };
   saveInvoiceCSS(p: { css: string }): true;
-  editInvoiceCSS(): string;
+  /** sheet: the sheet's HTML; base: Tiny Time's own CSS for it. The page
+   *  links to invoice-style.css itself, so editing that file changes both */
+  exportInvoiceHTML(p: { sheet: string; base: string; title: string; paper: string }): { path: string } | null;
   revealInvoiceCSS(): true;
 
   // settings
