@@ -75,12 +75,18 @@ time never grows. Deleting an invoice puts its time back to not invoiced.
 
 **The invoice.** Your details for it are in Settings → *You, on your invoices*: country, name,
 tax ID, whether you're registered for GST or VAT, address, how to pay you, a footer, paper size
-and a logo. The layout is fixed and the country sets the wording: a registered business in
+a logo, a style (Classic, Minimal, Bold, Elegant or Compact) and, if you like, your own CSS.
+The content is fixed and the country sets the wording: a registered business in
 Australia, New Zealand or India gets "Tax Invoice"; the tax line is GST, VAT, GST/HST or sales
 tax; the US gets Letter paper and US dates. The text boxes take `{number}`, `{date}`,
 `{due_date}`, `{total}`, `{client}`, `{project}` and `{period}`, `**bold**`, and clickable links.
 Lines are one per project · task, and always add up to the invoice's amount.
-`invoicedoc.js` builds the data and `invoice.js` draws it. On macOS tinyjs's `printToPDF`
+`invoicedoc.js` builds the data; in `invoice.js`, `model()` takes every country and status
+decision and `sheet()` only lays it out. Styles are CSS on `.sheet.style-<name>` in
+`invoice.css`, and your own CSS is `invoice-style.css` in the data folder, edited live in the invoice window's
+Style panel (thumbnails of each style, and a CSS editor that saves as you type) (starter and the list
+of class names it can rely on: `src/backend/invoicecss.js`), added last. So no style can drop a
+detail the law asks for, and the class names in `sheet()` are a contract: don't rename them. On macOS tinyjs's `printToPDF`
 makes one page the size of the page's content, so the PDF is drawn in a hidden window exactly
 one sheet in size (595 × 842 pt for A4); an invoice too long for one sheet comes out as one
 taller page. *Print…* paginates normally.

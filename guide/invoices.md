@@ -72,7 +72,52 @@ A paid invoice says PAID, shows the day it was paid, and leaves out how to pay y
 - The subtotal, the tax line (GST, VAT, GST/HST or sales tax, at the client's rate), and the total.
 - Your notes, how to pay you, and your footer.
 
-The look is fixed so the details the law asks for are always there. Your text, accent color and logo make it yours. The accent color is the one in **Settings › Look**.
+What's on an invoice is fixed, so the details the law asks for are always there. How it looks is up to you: pick a style, and your text, accent color and logo make it yours. The accent color is the one in **Settings › Look**.
+
+### Styles
+
+Click **Style** at the top of any invoice. A panel opens beside it with your invoice drawn in each style: click one to use it. It changes every invoice, old ones included. You can also pick one in **Settings › You, on your invoices › Style**, where **Preview & CSS…** opens the same panel. Before your first invoice, it shows a sample.
+
+![Choosing a style and writing your own CSS](/shots/invoice-styles.webp)
+
+- **Classic:** clean, with your accent on the title and the rules.
+- **Minimal:** no color, fine lines, plenty of space.
+- **Bold:** a band of your accent across the top, and the total in a block of it.
+- **Elegant:** a serif typeface, centred heading and small capitals.
+- **Compact:** smaller type and tighter rows, so a long invoice fits on one page.
+
+| Classic | Minimal | Bold | Elegant | Compact |
+| --- | --- | --- | --- | --- |
+| ![Classic](/shots/style-classic.webp) | ![Minimal](/shots/style-minimal.webp) | ![Bold](/shots/style-bold.webp) | ![Elegant](/shots/style-elegant.webp) | ![Compact](/shots/style-compact.webp) |
+
+### Your own CSS
+
+To go further, write CSS in **Your CSS**, under the styles in the same panel. The invoice and the thumbnails change as you type, and it saves by itself. Whatever you write goes on top of the style you picked. **Add it on top of the style** turns it on and off.
+
+It's kept in a file called `invoice-style.css` in Tiny Time's data folder. **Open in Editor…** opens it in your own text editor instead: save there, switch back to the invoice, and it updates.
+
+The file starts with a list of everything you can style, and a few ideas you can turn on. For example:
+
+```css
+/* no hours or rate columns */
+.lines .hours, .lines .rate { display: none; }
+
+/* your accent on the client's name */
+.to .cname { color: var(--ink-accent); }
+
+/* a different font */
+.sheet { font-family: "Avenir Next", "Helvetica Neue", sans-serif; }
+```
+
+A few things to know:
+
+- The page is in points: `1px` is 1 pt on paper. A4 is 595 × 842, US Letter 612 × 792.
+- `var(--ink-accent)` is your accent color, darkened until it reads on white.
+- `.sheet[data-country="AU"]` and `.sheet[data-status="paid"]` let you style by your country or the invoice's status.
+- Paste the list at the top of the file into a chat bot, describe the look you want, and paste its answer back in.
+- CSS can hide anything, including the details the law asks for, like your tax ID or the tax lines. If you hide them, check the invoice still does its job.
+
+Turn **Add it on top of the style** off to go back to the plain style. Your CSS stays, ready for next time.
 
 ### Tax in Australia
 

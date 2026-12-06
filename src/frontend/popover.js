@@ -194,7 +194,7 @@ function openGear(anchor) {
     h('div', { class: 'sep' }),
     item('Settings…', () => call('openApp', { view: 'settings' })),
     item('Tiny Time Help', () => call('openHelp')),
-    item('Quit Tiny Time', () => call('quit'), { key: keyLabel('Q') }));
+    item('Quit Tiny Time', () => tiny.quit(), { key: keyLabel('Q') }));
   const a = anchor.getBoundingClientRect();
   $('popLayer').appendChild(pop);
   const r = pop.getBoundingClientRect();
@@ -235,7 +235,7 @@ document.addEventListener('keydown', (e) => {
     else if ($('sheet').classList.contains('open')) closeSheet();
     else call('hidePopover');
   } else if (mod(e) && e.key.toLowerCase() === 'n') { e.preventDefault(); $('btnNew').click(); }
-  else if (mod(e) && e.key.toLowerCase() === 'q') { e.preventDefault(); call('quit'); }
+  else if (mod(e) && e.key.toLowerCase() === 'q') { e.preventDefault(); tiny.quit(); }
   else if (e.key === 'Enter' && $('sheet').classList.contains('open') && (mod(e) || e.target.tagName === 'INPUT')) { e.preventDefault(); save(); }
 });
 

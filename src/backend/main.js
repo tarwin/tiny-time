@@ -20,6 +20,7 @@ import { renderTrayPNG, renderTraySquarePNG } from './traypng.js';
 import { parseHarvest, toHarvestCSV, parseInvoices, INVOICE_PROMPT } from './harvest.js';
 import { handoff } from './tally.js';
 import { invoiceDoc } from './invoicedoc.js';
+import { CSS_FILE, CSS_MAX, STARTER } from './invoicecss.js';
 
 const POP = { w: 380, h: 520 };
 // macOS gets the two-zone pill in the menu bar. Windows and Linux trays are
@@ -33,7 +34,7 @@ const HELP_URL = 'https://apps.tarwin.art/tiny-time/docs/';
 let app;
 const DEFAULT_ACCENT = '#22a676';
 // business: you, as your invoices show you. india follows business.country.
-const BUSINESS = { country: '', name: '', tax_id: '', registered: false, from: '', payment: '', footer: '', paper: '', logo: '' };
+const BUSINESS = { country: '', name: '', tax_id: '', registered: false, from: '', payment: '', footer: '', paper: '', logo: '', style: '', custom_css: false };
 const COUNTRIES = ['AU', 'CA', 'GB', 'IN', 'NZ', 'US'];
 let prefs = { idleEnabled: true, idleMinutes: 10, weekStart: 1, india: false, accent: DEFAULT_ACCENT, appearance: 'system', shortcuts: {}, harvestName: { first: '', last: '' }, business: { ...BUSINESS } };
 const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -497,8 +498,19 @@ export const api = {
 
   // the printable invoice
   openInvoice: async ({ id: x }) => { openInvoice(id(x)); return true; },
-  invHello: async () => { const v = invPending; invPending = null; return { id: v, accent: prefs.accent, appearance: prefs.appearance }; },
-  invoiceDoc: async ({ id: x }) => docFor(id(x)),
+  invHello: async () => { const v = invPending || { id: null }; invPending = null; return { ...v, accent: prefs.accent, appearance: prefs.appearance }; },
+  invoiceDoc: async ({ id: x }) => (id(x) ? docFor(id(x)) : { ...sampleDoc(), css: prefs.business.custom_css ? await readInvoiceCSS() : '' }),
+  // the style panel: on your latest invoice, or a made-up one before your first
+  openInvoiceStyle: async () => { const last = db.invoices()[0]; openInvoice(last ? last.id : 0, { style: true }); return true; },
+  getInvoiceCSS: async () => { const path = await invoiceCSSPath(); return (await exists(path)) ? { css: await readInvoiceCSS(), path } : { css: STARTER, path, starter: true }; },
+  saveInvoiceCSS: async ({ css }) => {
+    const bytes = new TextEncoder().encode(String(css || ''));
+    if (bytes.length > CSS_MAX) throw new Error('That CSS is over 256 KB. An invoice style needs far less.');
+    await tjs.writeFile(await invoiceCSSPath(), bytes);
+    return true;
+  },
+  editInvoiceCSS: async () => editInvoiceCSS(),
+  revealInvoiceCSS: async () => { try { await app.shell.reveal(await invoiceCSSPath()); } catch (e) {} return true; },
   setInvoiceStatus: async ({ id: x, status, paid_on }) => { db.setInvoiceStatus(id(x), status, paid_on); changed(); return true; },
   saveInvoicePDF: async ({ id: x }) => saveInvoicePDF(id(x)),
   pdfHello: async () => (pdfJob ? { id: pdfJob.id, path: pdfJob.path, accent: prefs.accent } : null),
@@ -517,7 +529,6 @@ export const api = {
     changed();
     return prefs.business.logo;
   },
-  quit: async () => { app.quit(); },
 };
 
 // the user guide on the microsite; page is a guide slug, e.g. 'invoices' or
@@ -539,6 +550,8 @@ function setBusiness(b) {
   for (const k of ['from', 'payment', 'footer']) if (b[k] !== undefined) next[k] = String(b[k] || '').slice(0, 2000).replace(/\s+$/, '');
   if (b.paper !== undefined) next.paper = ['a4', 'letter'].includes(b.paper) ? b.paper : '';
   if (b.logo !== undefined && !b.logo) next.logo = '';
+  if (b.style !== undefined) next.style = STYLES.includes(b.style) ? b.style : '';
+  if (b.custom_css !== undefined) next.custom_css = !!b.custom_css;
   prefs.business = next;
   prefs.india = next.country === 'IN';
   db.setIndia(prefs.india);
@@ -548,20 +561,59 @@ function setBusiness(b) {
 const PAPER = { a4: { w: 595, h: 842 }, letter: { w: 612, h: 792 } };
 const paperOf = (b) => b.paper || (['US', 'CA'].includes(b.country) ? 'letter' : 'a4');
 
-function docFor(iid) {
+// the built-in looks (invoice.css); '' is classic
+const STYLES = ['minimal', 'bold', 'elegant', 'compact'];
+
+async function docFor(iid) {
   const inv = db.invoice(iid);
   if (!inv) throw new Error('That invoice no longer exists.');
   const b = prefs.business;
-  return { ...invoiceDoc(inv, db.client(inv.client_id), db.invoiceEntries(iid)), business: { ...b, paper: paperOf(b) }, today: today() };
+  const css = b.custom_css ? await readInvoiceCSS() : '';
+  return { ...invoiceDoc(inv, db.client(inv.client_id), db.invoiceEntries(iid)), business: { ...b, paper: paperOf(b) }, css, today: today() };
 }
 
+// your own CSS for invoices: a file in the data folder, so any editor will do
+async function invoiceCSSPath() { return (await app.paths()).data.replace(/[\\/]$/, '') + '/' + CSS_FILE; }
+async function readInvoiceCSS() {
+  try {
+    const bytes = await tjs.readFile(await invoiceCSSPath());
+    return new TextDecoder().decode(bytes.length > CSS_MAX ? bytes.subarray(0, CSS_MAX) : bytes);
+  } catch (e) { return ''; }
+}
+async function editInvoiceCSS() {
+  const path = await invoiceCSSPath();
+  if (!(await exists(path))) await tjs.writeFile(path, new TextEncoder().encode(STARTER));
+  // no app for .css files: show it in the file manager instead
+  try { await app.shell.open(path); } catch (e) { await app.shell.reveal(path); }
+  return path;
+}
+
+// id 0 is the sample invoice; style: true opens the style panel beside it
 let invPending = null;
-function openInvoice(iid) {
-  const inv = db.invoice(iid);
-  if (!inv) return;
-  if (invOpen) { app.window('inv').push('invoice', { id: iid }); try { app.window('inv').show(); } catch (e) {} return; }
-  invOpen = true; invPending = iid;
-  app.win.open('inv', { page: 'invoice.html', title: 'Invoice', size: '900x1000', minSize: '700x500' });
+function openInvoice(iid, { style = false } = {}) {
+  if (iid && !db.invoice(iid)) return;
+  const msg = { id: iid || 0, style };
+  if (invOpen) { app.window('inv').push('invoice', msg); try { app.window('inv').show(); } catch (e) {} return; }
+  invOpen = true; invPending = msg;
+  app.win.open('inv', { page: 'invoice.html', title: 'Invoice', size: style ? '1380x1000' : '900x1000', minSize: '700x500' });
+}
+
+// An invoice to try styles on before you've made one: your details, a made-up
+// client and a few lines, taxed as a client at home would be.
+const SAMPLE_TAX = { AU: ['AUD', 10], NZ: ['NZD', 15], GB: ['GBP', 20], IN: ['INR', 18], CA: ['CAD', 5], US: ['USD', 0] };
+function sampleDoc() {
+  const b = prefs.business;
+  const [currency, rate] = SAMPLE_TAX[b.country] || ['USD', 0];
+  const tax_pct = b.registered ? rate : 0;
+  const t = today(), d = (n) => { const x = parseYmd(t); x.setDate(x.getDate() - n); return ymd(x); };
+  const entries = [['Design', 14.5, 21], ['Development', 22, 14], ['Meetings', 3.5, 6]].map(([task, hrs, ago], i) =>
+    ({ project_id: 1, task_id: i + 1, project: 'Website', task, rate: 120, seconds: hrs * 3600, date: d(ago) }));
+  const amount = entries.reduce((a, e) => a + (e.seconds / 3600) * e.rate, 0);
+  const inv = { id: 0, number: 'SAMPLE-001', date: t, due_date: d(-30), notes: 'A sample invoice, to try styles on.', currency, status: 'draft', paid_on: '', tax_pct, amount };
+  const client = { name: 'Example Client Ltd', address: '1 Sample Street\nSomewhere', tax_id: '', state: b.country === 'IN' ? (b.tax_id || '').slice(0, 2) : '',
+    country: b.country === 'IN' ? 'IN' : '', sac: b.country === 'IN' ? '998314' : '', terms_days: 30, discount_pct: 0 };
+  entries.sort((x, y) => x.date.localeCompare(y.date));
+  return { ...invoiceDoc(inv, client, entries), business: { ...b, paper: paperOf(b) }, css: '', sample: true, today: t };
 }
 let invOpen = false;
 
@@ -851,6 +903,14 @@ async function runTour() {
   if (acmeInv) {
     openInvoice(acmeInv); await sleep(1200); await shot('invoice-view', 'inv', 'Invoice ACME-0041 · Acme Corp');
     try { await renderPDF(acmeInv, TOUR + '/invoice.pdf'); } catch (e) { console.log('tour pdf: ' + e.message); }
+    // each style, for the guide's gallery
+    for (const st of ['classic', ...STYLES]) {
+      prefs.business.style = st === 'classic' ? '' : st; changed();
+      await sleep(600); await shot('style-' + st, 'inv', 'Invoice ACME-0041 · Acme Corp');
+    }
+    prefs.business.style = ''; changed();
+    app.window('inv').push('invoice', { id: acmeInv, style: true });
+    await sleep(1200); await shot('invoice-styles', 'inv', 'Invoice ACME-0041 · Acme Corp');
     try { app.window('inv').close(); } catch (e) {}
   }
   openApp('data'); await shot('import-export', 'app');

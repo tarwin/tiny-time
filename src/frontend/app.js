@@ -798,6 +798,11 @@ function businessBox(pr) {
       b.logo ? h('img', { src: b.logo, alt: '', style: { maxHeight: '36px', maxWidth: '140px', background: '#fff', borderRadius: '4px', padding: '3px' } }) : h('span', { class: 'muted' }, 'No logo'),
       h('button', { class: 'btn', onclick: async () => { try { const l = await call('chooseLogo'); if (l) { b.logo = l; paint(); } } catch (x) { tiny.dialog.alert('Couldn’t use that image', { detail: errMsg(x) }); } } }, b.logo ? 'Change…' : 'Choose…'),
       b.logo ? h('button', { class: 'btn ghost', onclick: () => setB({ logo: '' }).then(paint) }, 'Remove') : null);
+    const style = h('select', { class: 'in', onchange: (e) => setB({ style: e.target.value }) },
+      [['', 'Classic'], ['minimal', 'Minimal'], ['bold', 'Bold'], ['elegant', 'Elegant'], ['compact', 'Compact (for long invoices)']]
+        .map(([v, l]) => h('option', { value: v, selected: (b.style || '') === v }, l)));
+    const styleLine = h('div', { class: 'line' }, style,
+      h('button', { class: 'btn', title: 'See each style on your latest invoice, and write your own CSS', onclick: () => call('openInvoiceStyle') }, 'Preview & CSS…'));
     const reg = C.reg ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!b.registered, onchange: (e) => setB({ registered: e.target.checked }) }),
       C.reg, h('span', { class: 'muted' }, C.title !== 'Invoice' ? ` (invoices are titled “${C.title}”)` : '')) : null;
     // replaceChildren would print a null as "null"
@@ -814,7 +819,9 @@ function businessBox(pr) {
         'Shown until the invoice is paid.'),
       ...field('Footer', text('footer', 1, 'Thank you for your business!')),
       h('div', { class: 'hint' }, 'In these boxes, {number}, {date}, {due_date}, {total}, {client}, {project} and {period} fill in from the invoice. **Bold** works, and links and email addresses can be clicked in the PDF.'),
-      h('label', { class: 'f' }, 'Logo'), logo].filter((x) => x != null));
+      h('label', { class: 'f' }, 'Logo'), logo,
+      h('label', { class: 'f' }, 'Style'), styleLine,
+      b.custom_css ? h('div', { class: 'hint' }, 'Plus your own CSS, in Preview & CSS….') : null].filter((x) => x != null));
   };
   paint();
   return box;
