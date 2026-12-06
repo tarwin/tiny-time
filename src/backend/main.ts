@@ -961,8 +961,9 @@ async function runTour() {
       await sleep(600); await shot('style-' + (st || 'classic'), 'inv', 'Invoice ACME-0041 · Acme Corp');
     }
     prefs.business.style = ''; changed();
-    push('invoice', { id: acmeInv, style: true }, 'inv');
-    await sleep(1200); await shot('invoice-styles', 'inv', 'Invoice ACME-0041 · Acme Corp');
+    // Preview / Edit…: the sample, with the panel beside it
+    push('invoice', { id: 0, style: true }, 'inv');
+    await sleep(1200); await shot('invoice-styles', 'inv', 'Sample Invoice');
     try { app.window('inv').close(); } catch (e) {}
   }
   openApp('data'); await shot('import-export', 'app');

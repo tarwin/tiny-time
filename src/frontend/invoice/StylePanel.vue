@@ -120,7 +120,7 @@ defineExpose({
       <option v-for="r in recent" :key="r.id" :value="String(r.id)">{{ r.label }}</option>
     </optgroup>
   </select>
-  <div class="hint">The sample has one of everything an invoice can have. Where you haven’t filled in your details, made-up ones stand in.</div>
+  <div v-if="show === 'sample' || show === 'long'" class="hint">The sample has one of everything an invoice can have. Where you haven’t filled in your details, made-up ones stand in.</div>
   <div class="ph"><h2>Style</h2></div>
   <select class="in" :value="current()" @change="emit('business', { style: style(($event.target as HTMLSelectElement).value) })">
     <option v-for="s in STYLES" :key="s" :value="s">{{ STYLE_NAMES[s] }}</option>
