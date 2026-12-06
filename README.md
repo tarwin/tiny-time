@@ -93,7 +93,7 @@ country and status decision (both tested in `tests/invoice.test.ts`); `InvoiceSh
 it out. Styles are CSS on `.sheet.style-<name>` in
 `invoice.css`, and your own CSS is `invoice-style.css` in the data folder, edited live in the invoice window's
 Style panel (starter and the list of class names it can rely on: `src/backend/invoicecss.ts`),
-added last. The panel opens from Settings › *Preview & CSS…*: a style dropdown and a CodeMirror
+added last. The panel opens from Settings › *Preview / Edit…*: a style dropdown and a CodeMirror
 CSS editor that saves as you type, beside the invoice, behind a splitter you can drag. So no style can drop a
 detail the law asks for, and the class names in `InvoiceSheet.vue` are a contract: don't rename them. On macOS tinyjs's `printToPDF`
 makes one page the size of the page's content, so the PDF is drawn in a hidden window exactly

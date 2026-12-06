@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The invoice window: a toolbar over the sheet. Opened from Settings ›
-// Preview & CSS…, it also has the style panel beside the sheet, behind a
+// Preview / Edit…, it also has the style panel beside the sheet, behind a
 // splitter you can drag.
 import { computed, onMounted, ref, watchEffect } from 'vue';
 import type { Business, InvoiceStatus, InvoiceView } from '@shared/types.ts';
@@ -133,7 +133,7 @@ onMounted(async () => {
         <button v-for="[v, l] in STATUSES" :key="v" :class="doc.invoice.status === v ? 'on' : ''" @click="setStatus(v)">{{ l }}</button>
       </div>
       <button v-if="styleMode" :class="'btn' + (panelOpen ? ' on' : '')" title="Choose a style, and write your own CSS" @click="togglePanel">Style</button>
-      <button class="btn" title="Your name, address, tax ID, logo and payment details" @click="call('openApp', { view: 'settings' })">Your Details…</button>
+      <button v-if="!styleMode" class="btn" title="Your name, address, tax ID, logo and payment details" @click="call('openApp', { view: 'settings' })">Your Details…</button>
       <button v-if="!doc.sample" class="btn" @click="print">Print…</button>
       <button v-if="!doc.sample" class="btn primary" :disabled="busy" @click="savePDF">Save PDF…</button>
     </template>

@@ -76,7 +76,7 @@ What's on an invoice is fixed, so the details the law asks for are always there.
 
 ### Styles
 
-Pick a style in **Settings › You, on your invoices › Style**. It changes every invoice, old ones included. To see them first, click **Preview & CSS…** beside it: your latest invoice opens with a panel beside it, where the **Style** menu switches between them as you watch. Before your first invoice, it shows a sample. Drag the line between the panel and the invoice to make the panel wider or narrower.
+Pick a style in **Settings › You, on your invoices › Style**. It changes every invoice, old ones included. To see them first, click **Preview / Edit…** beside it: your latest invoice opens with a panel beside it, where the **Style** menu switches between them as you watch. Before your first invoice, it shows a sample. Drag the line between the panel and the invoice to make the panel wider or narrower.
 
 ![Choosing a style and writing your own CSS](/shots/invoice-styles.webp)
 
