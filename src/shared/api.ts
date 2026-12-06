@@ -70,8 +70,8 @@ export interface Api {
   openInvoice(p: IdArg & { style?: boolean }): true;
   openInvoiceStyle(): true;
   invHello(): { id: number | null; style: boolean; accent: string; appearance: Appearance };
-  /** id 0 (or none): the sample invoice */
-  invoiceDoc(p: { id: number | null }): InvoiceView;
+  /** id 0 (or none): the sample invoice, as draft, sent or paid, and long: 25 lines */
+  invoiceDoc(p: { id: number | null; sample?: { status?: InvoiceStatus; long?: boolean } }): InvoiceView;
   setInvoiceStatus(p: IdArg & { status: InvoiceStatus; paid_on?: Ymd | '' }): true;
   saveInvoicePDF(p: IdArg): { path: string } | null;
   pdfHello(): { id: number; path: string; accent: string } | null;

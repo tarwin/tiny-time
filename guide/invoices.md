@@ -76,7 +76,11 @@ What's on an invoice is fixed, so the details the law asks for are always there.
 
 ### Styles
 
-Pick a style in **Settings › You, on your invoices › Style**. It changes every invoice, old ones included. To see them first, click **Preview / Edit…** beside it: your latest invoice opens with a panel beside it, where the **Style** menu switches between them as you watch. Before your first invoice, it shows a sample. Drag the line between the panel and the invoice to make the panel wider or narrower.
+Pick a style in **Settings › You, on your invoices › Style**. It changes every invoice, old ones included. To see them first, click **Preview / Edit…** beside it: a sample invoice opens with a panel beside it, where the **Style** menu switches between them as you watch.
+
+The sample has your details and a made-up client, with one of everything an invoice can have: two projects, a discount, an adjustment, tax, notes and a long address. Where you haven't filled in your details yet, made-up ones stand in. **Draft**, **Sent** and **Paid** at the top show it in each state; a paid invoice leaves out how to pay. **Show** in the panel switches to a long sample, with 25 lines to see how it runs onto a second page, or to one of your own recent invoices.
+
+Drag the line between the panel and the invoice to make the panel wider or narrower.
 
 ![Choosing a style and writing your own CSS](/shots/invoice-styles.webp)
 

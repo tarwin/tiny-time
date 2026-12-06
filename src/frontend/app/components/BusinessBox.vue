@@ -66,7 +66,7 @@ const openStyle = () => call('openInvoiceStyle');
       <select class="in" @change="setB({ style: val($event) as InvoiceStyle })">
         <option v-for="[v, l] in STYLE_OPTIONS" :key="v" :value="v" :selected="(b.style || '') === v">{{ l }}</option>
       </select>
-      <button class="btn" title="See each style on your latest invoice, and write your own CSS" @click="openStyle">Preview / Edit…</button>
+      <button class="btn" title="See each style on a sample invoice, and write your own CSS" @click="openStyle">Preview / Edit…</button>
     </div>
     <div v-if="b.custom_css" class="hint">Plus your own CSS, from Preview / Edit…</div>
   </div>

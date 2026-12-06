@@ -14,9 +14,16 @@ import { exportHtml } from './exportHtml';
 // CodeMirror is most of the page's weight: load it only when the panel opens
 const CssEditor = defineAsyncComponent(() => import('./CssEditor.vue'));
 
-const props = defineProps<{ business: Business & { paper: string }; title: string }>();
+const props = defineProps<{
+  business: Business & { paper: string };
+  title: string;
+  /** 'sample', 'long', or an invoice id */
+  show: string;
+  recent: { id: number; label: string }[];
+}>();
 const emit = defineEmits<{
   close: [];
+  show: [string];
   business: [Partial<Business>];
   /** the CSS to show on the invoice now, saved or not */
   live: [string];
@@ -105,7 +112,16 @@ defineExpose({
 </script>
 
 <template>
-  <div class="ph"><h2>Style</h2><button class="btn ghost x" title="Close" @click="emit('close')">×</button></div>
+  <div class="ph"><h2>Show</h2><button class="btn ghost x" title="Close" @click="emit('close')">×</button></div>
+  <select class="in" :value="show" @change="emit('show', ($event.target as HTMLSelectElement).value)">
+    <option value="sample">Sample invoice</option>
+    <option value="long">Long sample (25 lines)</option>
+    <optgroup v-if="recent.length" label="Your invoices">
+      <option v-for="r in recent" :key="r.id" :value="String(r.id)">{{ r.label }}</option>
+    </optgroup>
+  </select>
+  <div class="hint">The sample has one of everything an invoice can have. Where you haven’t filled in your details, made-up ones stand in.</div>
+  <div class="ph"><h2>Style</h2></div>
   <select class="in" :value="current()" @change="emit('business', { style: style(($event.target as HTMLSelectElement).value) })">
     <option v-for="s in STYLES" :key="s" :value="s">{{ STYLE_NAMES[s] }}</option>
   </select>

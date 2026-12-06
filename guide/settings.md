@@ -29,7 +29,7 @@ What your [invoices](./invoices) say about you. Each field saves as you leave it
 - **How to pay you:** bank details or a payment link. Left off once an invoice is paid.
 - **Footer:** a line at the bottom, such as a thank-you.
 - **Logo:** a PNG, JPEG, SVG or WebP, up to 512 KB.
-- **Style:** how your invoices look: Classic, Minimal, Bold, Elegant, or Compact for invoices with many lines. **Preview / Edit…** opens your latest invoice with a panel beside it to try each one, and is where you write [your own CSS](./invoices#your-own-css). See [Styles](./invoices#styles).
+- **Style:** how your invoices look: Classic, Minimal, Bold, Elegant, or Compact for invoices with many lines. **Preview / Edit…** opens a sample invoice with a panel beside it to try each one, and is where you write [your own CSS](./invoices#your-own-css). See [Styles](./invoices#styles).
 
 In the three text boxes, these fill in from each invoice:
 

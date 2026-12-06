@@ -22,12 +22,16 @@ const panelOpen = ref(false);
 const panelCss = ref<string | null>(null);
 const panel = ref<InstanceType<typeof StylePanel>>();
 const busy = ref(false);
+/** the sample's status and length: the sample keeps them here, not in the database */
+const sample = ref<{ status: InvoiceStatus; long: boolean }>({ status: 'draft', long: false });
+/** your recent invoices, for the panel's Show menu */
+const recent = ref<{ id: number; label: string }[]>([]);
 
 async function load() {
-  try { doc.value = await call('invoiceDoc', { id: id.value }); error.value = ''; }
+  try { doc.value = await call('invoiceDoc', { id: id.value, sample: sample.value }); error.value = ''; }
   catch (x) { doc.value = null; error.value = errMsg(x); return; }
   const d = doc.value;
-  document.title = d.sample ? 'Invoice Styles' : 'Invoice ' + (d.invoice.number || '') + ' · ' + d.client.name;
+  document.title = d.sample ? 'Sample Invoice' : 'Invoice ' + (d.invoice.number || '') + ' · ' + d.client.name;
   try { tiny.win.setTitle(document.title); } catch { /* not in tinyjs */ }
   setPageSize(d.business.paper);
 }
@@ -40,7 +44,24 @@ const overdue = computed(() => {
 });
 
 const STATUSES: [InvoiceStatus, string][] = [['draft', 'Draft'], ['sent', 'Sent'], ['paid', 'Paid']];
-const setStatus = (st: InvoiceStatus) => call('setInvoiceStatus', { id: id.value!, status: st, paid_on: st === 'paid' ? doc.value!.today : '' });
+function setStatus(st: InvoiceStatus) {
+  if (doc.value?.sample) { sample.value.status = st; return load(); }
+  return call('setInvoiceStatus', { id: id.value!, status: st, paid_on: st === 'paid' ? doc.value!.today : '' });
+}
+
+// ── what the panel shows: the sample, the long sample, or one of yours ───────
+const show = computed(() => (id.value ? String(id.value) : sample.value.long ? 'long' : 'sample'));
+function setShow(v: string) {
+  if (v === 'sample' || v === 'long') { id.value = 0; sample.value.long = v === 'long'; }
+  else id.value = Number(v);
+  load();
+}
+async function loadRecent() {
+  try {
+    const r = await call('invoices');
+    recent.value = r.invoices.slice(0, 12).map((x) => ({ id: x.id, label: `${x.number || 'No number'} · ${x.client}` }));
+  } catch { recent.value = []; }
+}
 
 const print = () => tiny.win.print();
 
@@ -91,6 +112,7 @@ async function setStyleMode(on: boolean) {
   styleMode.value = on;
   panelOpen.value = on;
   if (!on) panelCss.value = null;
+  if (on) loadRecent();
   // room for the panel beside a full-size sheet
   if (on && window.innerWidth < panelW.value + 900) {
     try { await tiny.win.setSize(panelW.value + 980, Math.max(window.innerHeight, 900)); } catch { /* not in tinyjs */ }
@@ -125,11 +147,11 @@ onMounted(async () => {
 <template>
   <div class="bar">
     <template v-if="doc">
-      <h1>{{ doc.sample ? 'Invoice Styles' : 'Invoice ' + (doc.invoice.number || '') }}</h1>
-      <span class="muted">{{ doc.sample ? 'on a sample invoice, until you make one' : doc.client.name }}</span>
+      <h1>{{ doc.sample ? 'Sample Invoice' : 'Invoice ' + (doc.invoice.number || '') }}</h1>
+      <span class="muted">{{ doc.sample ? 'your details, a made-up client' : doc.client.name }}</span>
       <span v-if="overdue" style="color: var(--danger); font-weight: 600">Overdue</span>
       <span class="grow"></span>
-      <div v-if="!doc.sample" class="seg" title="Saving a PDF marks a draft as sent">
+      <div class="seg" :title="doc.sample ? 'See the sample as a draft, sent or paid. Paid invoices leave out how to pay' : 'Saving a PDF marks a draft as sent'">
         <button v-for="[v, l] in STATUSES" :key="v" :class="doc.invoice.status === v ? 'on' : ''" @click="setStatus(v)">{{ l }}</button>
       </div>
       <button v-if="styleMode" :class="'btn' + (panelOpen ? ' on' : '')" title="Choose a style, and write your own CSS" @click="togglePanel">Style</button>
@@ -140,14 +162,14 @@ onMounted(async () => {
   </div>
   <div class="work" :style="{ '--panel-w': panelW + 'px' }">
     <aside v-if="panelOpen && doc" class="panel">
-      <StylePanel ref="panel" :business="doc.business" :title="doc.sample ? 'Invoice styles' : 'Invoice ' + (doc.invoice.number || '') + ' - ' + doc.client.name" @close="togglePanel" @business="setBusiness" @live="panelCss = $event" />
+      <StylePanel ref="panel" :business="doc.business" :show="show" :recent="recent" @show="setShow" :title="doc.sample ? 'Invoice styles' : 'Invoice ' + (doc.invoice.number || '') + ' - ' + doc.client.name" @close="togglePanel" @business="setBusiness" @live="panelCss = $event" />
     </aside>
     <div v-if="panelOpen && doc" :class="'split' + (dragging ? ' drag' : '')" role="separator" aria-orientation="vertical"
       tabindex="0" title="Drag to resize" @pointerdown.prevent="startDrag" @keydown="nudge" @dblclick="panelW = clampW(420)"></div>
     <div class="desk">
       <div v-if="error" class="note">{{ error }}</div>
       <template v-else-if="doc">
-        <div v-if="!doc.business.name" class="note">
+        <div v-if="!doc.business.name && !doc.sample" class="note">
           <span class="grow">Add your name, address and how to pay you, and they show on every invoice.</span>
           <button class="btn" @click="call('openApp', { view: 'settings' })">Open Settings</button>
         </div>

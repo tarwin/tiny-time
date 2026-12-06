@@ -24,7 +24,7 @@ import { invoiceDoc } from '../shared/invoice.ts';
 import { addDays, fmtHM, isYmd, todayYmd as today, weekOf as weekOfStart } from '../shared/dates.ts';
 import { COUNTRY_CODES, PAPER, paperOf } from '../shared/countries.ts';
 import type { Api, ApiName, Events, TallyResult, View } from '../shared/api.ts';
-import type { Business, CountryCode, InvoiceStyle, InvoiceView, PopAnchor, PopSnapshot, Prefs, ShortcutId, UpdateState, Ymd } from '../shared/types.ts';
+import type { Business, CountryCode, InvoiceStatus, InvoiceStyle, InvoiceView, PopAnchor, PopSnapshot, Prefs, ShortcutId, UpdateState, Ymd } from '../shared/types.ts';
 
 // every api method, typed from the contract in shared/api.ts
 type ApiImpl = { [K in ApiName]: (p: Parameters<Api[K]> extends [] ? void : Parameters<Api[K]>[0], app: TinyApp, meta: TinyApiMeta) => Promise<ReturnType<Api[K]>> };
@@ -497,9 +497,9 @@ export const api: ApiImpl = {
   // the printable invoice
   openInvoice: async ({ id: x, style }) => { openInvoice(id(x), { style: !!style }); return true; },
   invHello: async () => { const v = invPending; invPending = null; return { id: v ? v.id : null, style: !!(v && v.style), accent: prefs.accent, appearance: prefs.appearance }; },
-  invoiceDoc: async ({ id: x }) => (id(x) ? docFor(id(x)) : { ...sampleDoc(), css: prefs.business.custom_css ? await readInvoiceCSS() : '' }),
+  invoiceDoc: async ({ id: x, sample }) => (id(x) ? docFor(id(x)) : { ...sampleDoc(sample), css: prefs.business.custom_css ? await readInvoiceCSS() : '' }),
   // the style panel: on your latest invoice, or a made-up one before your first
-  openInvoiceStyle: async () => { const last = db.invoices()[0]; openInvoice(last ? last.id : 0, { style: true }); return true; },
+  openInvoiceStyle: async () => { openInvoice(0, { style: true }); return true; },
   getInvoiceCSS: async () => { const path = await invoiceCSSPath(); return (await exists(path)) ? { css: await readInvoiceCSS(), path } : { css: STARTER, path, starter: true }; },
   saveInvoiceCSS: async ({ css }) => {
     const bytes = new TextEncoder().encode(String(css || ''));
@@ -622,22 +622,49 @@ function openInvoice(iid: number, { style = false } = {}) {
   app.win.open('inv', { page: 'invoice.html', title: 'Invoice', size: style ? '1380x1000' : '900x1000', minSize: '700x500' });
 }
 
-// An invoice to try styles on before you've made one: your details, a made-up
-// client and a few lines, taxed as a client at home would be.
+// The invoice Preview / Edit opens on: your details, a made-up client, and
+// one of everything an invoice can have (two projects, a discount, an
+// adjustment, tax, notes, a long address), so your CSS meets them all. long:
+// 25 lines, to see it run onto a second page. Where you haven't filled in
+// your own details yet, made-up ones stand in, so there's something to style.
 const SAMPLE_TAX: Record<string, [string, number]> = { AU: ['AUD', 10], NZ: ['NZD', 15], GB: ['GBP', 20], IN: ['INR', 18], CA: ['CAD', 5], US: ['USD', 0] };
-function sampleDoc(): InvoiceView {
-  const b = prefs.business;
+const SAMPLE_CLIENT_ID: Record<string, string> = { AU: '12 345 678 901', NZ: '123-456-789', GB: 'GB 123 4567 89', CA: '123456789 RT0001', US: '12-3456789' };
+function sampleDoc({ status = 'draft', long = false }: { status?: InvoiceStatus; long?: boolean } = {}): InvoiceView {
+  const b = prefs.business, india = b.country === 'IN';
   const [currency, rate] = SAMPLE_TAX[b.country] || ['USD', 0];
   const tax_pct = b.registered ? rate : 0;
   const t = today(), d = (n: number) => addDays(t, -n);
-  const entries = ([['Design', 14.5, 21], ['Development', 22, 14], ['Meetings', 3.5, 6]] as const).map(([task, hrs, ago], i) =>
-    ({ project_id: 1, task_id: i + 1, project: 'Website', task, rate: 120, seconds: hrs * 3600, date: d(ago) }));
-  const amount = entries.reduce((a, e) => a + (e.seconds / 3600) * e.rate, 0);
-  const inv = { id: 0, number: 'SAMPLE-001', date: t, due_date: d(-30), notes: 'A sample invoice, to try styles on.', currency, status: 'draft' as const, paid_on: '', tax_pct, amount };
-  const client = { name: 'Example Client Ltd', address: '1 Sample Street\nSomewhere', tax_id: '', state: b.country === 'IN' ? (b.tax_id || '').slice(0, 2) : '',
-    country: b.country === 'IN' ? 'IN' : '', sac: b.country === 'IN' ? '998314' : '', terms_days: 30, discount_pct: 0 };
-  entries.sort((x, y) => x.date.localeCompare(y.date));
-  return { ...invoiceDoc(inv, client, entries), business: { ...b, paper: paperOf(b) }, css: '', sample: true, today: t };
+  const plan: [string, string, number, number][] = long
+    ? ['Website', 'Mobile App', 'Brand Refresh', 'Newsletter', 'Support'].flatMap((p, pi) =>
+      ['Design', 'Development', 'Copywriting', 'Testing', 'Meetings'].map((k, ki): [string, string, number, number] =>
+        [p, k, 1.5 + ((pi * 5 + ki) * 7 % 11) * 1.25, 28 - pi * 5 - ki]))
+    : [['Website', 'Design', 14.5, 24], ['Website', 'Development', 22, 17], ['Website', 'Meetings', 3.5, 10], ['Mobile App', 'Design', 6, 8], ['Mobile App', 'Testing', 4.25, 3]];
+  const rates: Record<string, number> = { Design: 120, Development: 140, Copywriting: 95, Testing: 90, Meetings: 100 };
+  const projects = [...new Set(plan.map((x) => x[0]))];
+  const tasks = [...new Set(plan.map((x) => x[1]))];
+  const entries = plan.map(([project, task, hrs, ago]) => ({
+    project_id: projects.indexOf(project) + 1, task_id: tasks.indexOf(task) + 1, project, task, rate: rates[task], seconds: Math.round(hrs * 3600), date: d(ago),
+  })).sort((x, y) => x.date.localeCompare(y.date));
+  const discount_pct = 5;
+  const worked = entries.reduce((a, e) => a + Math.round((e.seconds / 3600) * e.rate * 100) / 100, 0);
+  // less the discount, and 50 off for goodwill: that shows as the adjustment line
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const amount = r2(worked - r2((worked * discount_pct) / 100) - 50);
+  const inv = { id: 0, number: 'SAMPLE-0042', date: t, due_date: d(-30), currency, status, paid_on: status === 'paid' ? t : '', tax_pct, amount,
+    notes: 'Thanks for the work this month. The app’s testing ran over by a few hours, which is billed at the usual rate.\nQuestions about this invoice? Just reply to the email it came with.' };
+  const client = {
+    name: 'Example Client Pty Ltd', address: 'Accounts Payable\nLevel 4, 123 Example Street\nSampletown 4000\nAttn: Alex Example',
+    tax_id: india ? (b.tax_id || '29').slice(0, 2) + 'AAACE1234F1Z5' : SAMPLE_CLIENT_ID[b.country] || 'EX-123456',
+    state: india ? (b.tax_id || '29').slice(0, 2) : '', country: india ? 'IN' : '', sac: india ? '998314' : '', terms_days: 30, discount_pct,
+  };
+  const you = {
+    ...b,
+    name: b.name || 'Your Name Here',
+    from: b.from || '1 Your Street\nYour Town\nyou@example.com',
+    payment: b.payment || 'Bank transfer to Your Name Here\nAccount 12345678\nReference **{number}**',
+    footer: b.footer || 'Thank you for your business.',
+  };
+  return { ...invoiceDoc(inv, client, entries), business: { ...you, paper: paperOf(b) }, css: '', sample: true, today: t };
 }
 let invOpen = false;
 
