@@ -76,7 +76,7 @@ What's on an invoice is fixed, so the details the law asks for are always there.
 
 ### Styles
 
-Click **Style** at the top of any invoice. A panel opens beside it with your invoice drawn in each style: click one to use it. It changes every invoice, old ones included. You can also pick one in **Settings › You, on your invoices › Style**, where **Preview & CSS…** opens the same panel. Before your first invoice, it shows a sample.
+Pick a style in **Settings › You, on your invoices › Style**. It changes every invoice, old ones included. To see them first, click **Preview & CSS…** beside it: your latest invoice opens with a panel beside it, where the **Style** menu switches between them as you watch. Before your first invoice, it shows a sample. Drag the line between the panel and the invoice to make the panel wider or narrower.
 
 ![Choosing a style and writing your own CSS](/shots/invoice-styles.webp)
 
@@ -92,7 +92,7 @@ Click **Style** at the top of any invoice. A panel opens beside it with your inv
 
 ### Your own CSS
 
-To go further, write CSS in **Your CSS**, under the styles in the same panel. The invoice and the thumbnails change as you type, and it saves by itself. Whatever you write goes on top of the style you picked. **Add it on top of the style** turns it on and off.
+To go further, write CSS in **Your CSS**, under the style menu in the same panel. The invoice changes as you type, and it saves by itself (<kbd>⌘S</kbd> saves at once and <kbd>⌘F</kbd> searches; Ctrl on Windows and Linux). The editor colors your CSS and suggests properties and values as you type. Whatever you write goes on top of the style you picked. **Add it on top of the style** turns it on and off.
 
 It's kept in a file called `invoice-style.css` in Tiny Time's data folder. **Open in Editor…** opens it in your own text editor instead: save there, switch back to the invoice, and it updates.
 

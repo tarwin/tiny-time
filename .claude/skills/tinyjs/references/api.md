@@ -76,8 +76,12 @@ tiny.win.setChrome({ frame: false, windowControls: false, transparent: false,
                      acceptsFirstMouse: true, menu: true,
                      windowControlsPos: { x: 12, y: 24 } });
 // windowControls: true | false | ['close','minimize'] | [] — mac hides each
-//   button, win maps onto WS_SYSMENU/MINBOX/MAXBOX, Linux asks the WM (may
-//   ignore). windowControlsPos recenters the mac traffic lights in a taller
+//   button; win: a frameless window gets exactly the list, drawn over the
+//   page's top-right corner (46x32 px each — keep a custom header's right
+//   side clear, or pass false and draw your own), a titled one maps onto
+//   WS_SYSMENU/MINBOX/MAXBOX (close always comes with the others); Linux
+//   asks the WM (may ignore). Frameless keeps the buttons unless you say
+//   false. windowControlsPos recenters the mac traffic lights in a taller
 //   custom titlebar (offset from top-left; null restores; launcher re-applies
 //   across resizes/fullscreen — set once; ignored on win/linux).
 // squareCorners: macOS borderless (square, no titlebar; keep data-tiny-drag).
@@ -344,6 +348,8 @@ await app.cookies.remove({ url: 'https://app.example.com' });   // -> number rem
 tiny.tray.set({ title, icon, tooltip, menu: [{ id, label }, { separator: true }] });
 // icon: png path | 'sf:<name>' (macOS SF Symbol) | 'emoji:<glyph>' (Windows,
 // drawn as mono silhouette). primaryAction: true = left-click fires onClick.
+// macOS only: titleColor '#rrggbb' | { light, dark }; titleFont
+// 'monospacedDigit' (timers/counters don't jitter) | 'monospaced'.
 tiny.tray.on((id) => ...); tiny.tray.onClick(fn); tiny.tray.remove();
 await tiny.tray.position();   // { x,y,width,height } | null (Linux: null)
 // Linux tray is AppIndicator/StatusNotifier — menu-based; a bare icon click
@@ -431,6 +437,14 @@ tiny.audioTap.on(({ pcm, sampleRate, channels, frames, t }) => {
 audio.crossOrigin = 'anonymous';
 audio.src = tiny.proxyURL('https://host/stream.mp3');
 
+// ── YouTube/Vimeo in an iframe: a direct YouTube iframe in an app page fails, with
+// Error 153 on macOS and Linux and a browser error page on Windows (file:// sends
+// no Referer). embedURL frames it from a loopback page, so to postMessage the
+// player, target iframe.contentWindow.frames[0].
+// Other hosts go in tinyjs.json "embedHosts". Ask each launch; don't save the URL.
+iframe.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+iframe.src = await tiny.embedURL('https://www.youtube.com/embed/ID');
+
 await tiny.app.beep(); await tiny.app.playSound('Ping');
 // playSound: system sound name, file path, or the portable meanings
 // 'info'|'success'|'alert'|'error' (nearest native equivalent per OS).
@@ -447,6 +461,10 @@ audio.src = tiny.fileURL(path);  // file:// URL for a disk path — ALWAYS this,
 // file:// media loads only under the frontend dir by default — widen with
 // "readAccess": true | "/path" in tinyjs.json. macOS: a path on ANOTHER disk
 // than the page (/Volumes/…) comes back as tiny-media://file/… (0.70.2+).
+// "pageOrigin": "app" pages: app://localhost/__tiny/file/<path> on every OS.
+// Linux plays <audio>/<video> from a private 127.0.0.1 address instead (set
+// src as usual, tiny.js rewrites it; a page CSP needs media-src
+// http://127.0.0.1:*). Media in iframes isn't rewritten.
 await tiny.app.paths();   // { home, data, cache, logs, temp, downloads,
                           //   desktop, documents, resources, executables } — per-OS correct; backend
                           //   twin: await app.paths() (same shape). data/cache/logs
@@ -675,7 +693,7 @@ Full packaging/manifests: references/release.md.
 
 ## macOS-only: tiny.macos.*
 
-`quickLook(path|paths)`, `applescript(src)` ('automation' TCC, in-process),
+`quickLook(path|paths, { maxWidth?, maxHeight? }?)` (cap in points), `applescript(src)` ('automation' TCC, in-process),
 `ocr(png)` (Vision; normalises lookalike glyphs — never string-equal test;
 give edge margin), `recorder.start/stop` (display → H.264 mp4),
 `selectedText()`, `otherWindows()`, `moveWindow(pid, rect)` (Accessibility),

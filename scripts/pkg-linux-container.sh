@@ -30,9 +30,19 @@ floor_ok() { # <binary>: glibc floor must stay <= 2.35 (Ubuntu 22.04)
 }
 floor_ok tinyjsapp/bin/tjs && floor_ok tinyjsapp/native/launcher-linux
 
-# A clean copy (no npm dependencies: plain JS, nothing to install).
-mkdir app && (cd /src && tar --exclude=./dist --exclude=./.build --exclude=./release --exclude=./screenshots -cf - .) | tar -xf - -C app
+# Node and pnpm, for the Vite frontend build and esbuild (the backend).
+# Only the build uses them: nothing from Node ships.
+NARCH=$(uname -m); case "$NARCH" in x86_64) NARCH=x64;; aarch64) NARCH=arm64;; esac
+NODE_TAR=$(curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep -o "node-v[0-9.]*-linux-$NARCH.tar.xz" | head -1)
+curl -fsSL "https://nodejs.org/dist/latest-v24.x/$NODE_TAR" | tar -xJ -C /opt
+export PATH="/opt/${NODE_TAR%.tar.xz}/bin:$PATH"
+PNPM=$(sed -n 's/.*"packageManager": *"pnpm@\([^"]*\)".*/\1/p' /src/package.json)
+npm install -g --silent "pnpm@$PNPM"
+
+# A clean copy, then its own install: tinyjs publish runs the frontend build.
+mkdir app && (cd /src && tar --exclude=./dist --exclude=./dist-web --exclude=./node_modules --exclude=./.build --exclude=./release --exclude=./screenshots -cf - .) | tar -xf - -C app
 cd app
+pnpm install --frozen-lockfile
 /work/tinyjsapp/tinyjs publish
 
 tb=$(ls dist/publish/*-linux-$ARCH.tar.gz)

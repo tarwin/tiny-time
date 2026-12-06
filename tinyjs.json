@@ -13,5 +13,12 @@
   "mainWindow": false,
   "activation": "accessory",
   "windowPlacement": true,
-  "attribution": "By Tarwin Stroh-Spijer · apps.tarwin.art/tiny-time"
+  "attribution": "By Tarwin Stroh-Spijer · apps.tarwin.art/tiny-time",
+  "backend": "src/backend/main.ts",
+  "frontend": {
+    "build": "pnpm run build",
+    "dist": "dist-web",
+    "dev": "pnpm run dev",
+    "devUrl": "http://127.0.0.1:5179"
+  }
 }

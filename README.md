@@ -2,12 +2,19 @@
 
 A local-only time tracker for the menu bar (macOS) or system tray (Windows, Linux), in the
 spirit of Harvest. Built with
-[tinyjs](https://tinyjs.app): plain JavaScript, zero dependencies, one SQLite file.
+[tinyjs](https://tinyjs.app): TypeScript, Vue 3 for the pages, one SQLite file.
 
 ```sh
-tinyjs dev      # run with hot reload
-tinyjs build    # package dist/Tiny Time.app
+pnpm install    # once: Vite, Vue, CodeMirror, esbuild (build tools only)
+tinyjs dev      # run with hot reload (starts the Vite dev server itself)
+tinyjs build    # package dist/Tiny Time.app (runs pnpm run build first)
+pnpm test       # the invoice and tax rules, and the date helpers
+pnpm run typecheck
 ```
+
+The pages are built by Vite into `dist-web/`; the backend is bundled by
+esbuild. Nothing from Node ships: the app is still the tinyjs launcher, the
+txiki.js backend and the web view.
 
 ## How it runs
 
@@ -81,12 +88,14 @@ Australia, New Zealand or India gets "Tax Invoice"; the tax line is GST, VAT, GS
 tax; the US gets Letter paper and US dates. The text boxes take `{number}`, `{date}`,
 `{due_date}`, `{total}`, `{client}`, `{project}` and `{period}`, `**bold**`, and clickable links.
 Lines are one per project · task, and always add up to the invoice's amount.
-`invoicedoc.js` builds the data; in `invoice.js`, `model()` takes every country and status
-decision and `sheet()` only lays it out. Styles are CSS on `.sheet.style-<name>` in
+`invoiceDoc()` in `src/shared/invoice.ts` builds the data and `invoiceModel()` takes every
+country and status decision (both tested in `tests/invoice.test.ts`); `InvoiceSheet.vue` only lays
+it out. Styles are CSS on `.sheet.style-<name>` in
 `invoice.css`, and your own CSS is `invoice-style.css` in the data folder, edited live in the invoice window's
-Style panel (thumbnails of each style, and a CSS editor that saves as you type) (starter and the list
-of class names it can rely on: `src/backend/invoicecss.js`), added last. So no style can drop a
-detail the law asks for, and the class names in `sheet()` are a contract: don't rename them. On macOS tinyjs's `printToPDF`
+Style panel (starter and the list of class names it can rely on: `src/backend/invoicecss.ts`),
+added last. The panel opens from Settings › *Preview & CSS…*: a style dropdown and a CodeMirror
+CSS editor that saves as you type, beside the invoice, behind a splitter you can drag. So no style can drop a
+detail the law asks for, and the class names in `InvoiceSheet.vue` are a contract: don't rename them. On macOS tinyjs's `printToPDF`
 makes one page the size of the page's content, so the PDF is drawn in a hidden window exactly
 one sheet in size (595 × 842 pt for A4); an invoice too long for one sheet comes out as one
 taller page. *Print…* paginates normally.
@@ -118,7 +127,7 @@ issue date and the last day it billed for (from the PDFs). Entries are split bet
 by date. Harvest exports invoices only as PDFs, so rather than type them in, *Copy Instructions
 for a Chat Bot* puts a prompt on the clipboard: paste it into any chat bot along with the PDFs
 (or their ZIP), and *Fill from CSV…* reads the CSV it writes back (number, issue date, client,
-period, hours, subtotal, tax, total, currency; the columns are in `harvest.js`). Rows are
+period, hours, subtotal, tax, total, currency; the columns are in `harvest.ts`). Rows are
 matched to clients by name, and where the invoice's hours don't match the entries it would
 take, the row says so. The same page exports all your
 time as a Harvest CSV (same columns) or a plain Tiny Time CSV. Reports exports either format
@@ -127,23 +136,29 @@ for the current range and filters.
 ## Files
 
 ```
-src/backend/main.js     tray, window lifecycle, api, idle detection, hotkeys
-src/backend/db.js       sqlite schema + queries
-src/backend/harvest.js  Harvest CSV parse + export
-src/backend/tally.js    invoice → .tallyinvoice hand-off for Tiny Tally
-src/backend/invoicedoc.js  an invoice's printable data: lines, tax, totals
-src/frontend/invoice.*  the printable invoice: preview window, and the hidden PDF window (invoice-pdf.html)
-src/backend/traypng.js  hand-rolled tray PNGs: the macOS pill (from Till), the square icon
-src/frontend/popover.*  the tray popover
-src/frontend/app.*      the dashboard
-src/frontend/lib.js     shared page helpers + icon sprite
+src/shared/api.ts          the backend's api and events, typed: both sides are checked against it
+src/shared/types.ts        rows, settings and the invoice document
+src/shared/invoice.ts      an invoice's lines, tax and totals, and every rule per country
+src/shared/dates.ts        local dates, durations, periods
+src/shared/countries.ts    what each country calls things; paper sizes
+src/backend/main.ts        tray, window lifecycle, api, idle detection, hotkeys
+src/backend/db.ts          sqlite schema + queries
+src/backend/harvest.ts     Harvest CSV parse + export
+src/backend/tally.ts       invoice → .tallyinvoice hand-off for Tiny Tally
+src/backend/invoicecss.ts  the starter invoice-style.css
+src/backend/traypng.ts     hand-rolled tray PNGs: the macOS pill (from Till), the square icon
+src/frontend/popover/      the tray popover
+src/frontend/app/          the dashboard: App.vue, store.ts, views/, modals/
+src/frontend/invoice/      the printable invoice: preview window, style panel, hidden PDF window
+src/frontend/lib/          shared page helpers, theme, icon sprite
+src/frontend/styles/       the CSS (class names unchanged from before the Vue port)
+tests/                     node --test
 ```
 
 Dev shortcut: `TINYTIME_OPEN=reports tinyjs dev` (or `pop`, `time`, `clients`, …) opens a
 window at launch.
 
 The user guide is at [apps.tarwin.art/tiny-time/docs](https://apps.tarwin.art/tiny-time/docs/),
-built from `guide/` (VitePress; the only part with npm dependencies, kept in
-`guide/package.json`). Help › Tiny Time Help opens it.
+built from `guide/` (VitePress, with its own `guide/package.json`). Help › Tiny Time Help opens it.
 
 Releasing: see [RELEASING.md](RELEASING.md).

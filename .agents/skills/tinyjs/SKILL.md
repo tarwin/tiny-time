@@ -85,6 +85,11 @@ tinyjs.json          { name, title, size, id, version, icon?,
                        openFolders?: true, readAccess?: true | "/path",
                        userAgent?: "…", activation?: "accessory",
                        mainWindow?: false,  // no main window/WebView (tray agents)
+                       pageOrigin?: "app",  // pages at app://localhost/, not file://:
+                                            // real origin, history-mode routers
+                                            // (build with base '/'), fetch('/x.json').
+                                            // Switching EMPTIES localStorage/IndexedDB
+                                            // (new origin): move data to tiny.store first
                        offscreenRescue?: false, windowPlacement?: true,
                        contextMenu?: false, audioTap?: "app" | "system",
                        audioTapReason?: "why", about?: "menu",
@@ -99,7 +104,7 @@ tinyjs.json          { name, title, size, id, version, icon?,
                        chrome?: { frame, windowControls, windowControlsPos,
                                   transparent, vibrancy, squareCorners,
                                   acceptsFirstMouse, menu },
-                       signIdentity?, notarize?: { profile },
+                       signIdentity?, notarize?: { profile, keychain? },
                        backend?: "backend/main.ts",   // .ts → esbuild bundle;
                                       // default src/backend/main.{js,ts}, then
                                       // src/main.{js,ts} (pre-0.52), backend/main.{js,ts}

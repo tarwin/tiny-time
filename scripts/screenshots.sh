@@ -5,7 +5,7 @@
 #
 # Starts `tinyjs dev` with TINYTIME_TOUR set: the app makes demo data in a
 # temp folder (your own data and settings are left alone) and steps through
-# its screens (runTour in src/backend/main.js). For each one it writes
+# its screens (runTour in src/backend/main.ts). For each one it writes
 # shot.json; this captures that window as <out>/<name>.png and answers with
 # done-<seq>. Needs Screen Recording permission for the terminal. Quit any
 # other copy of Tiny Time first: two would both put a timer in the menu bar.

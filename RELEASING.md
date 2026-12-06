@@ -16,6 +16,10 @@ Platform differences, all handled in the app:
 
 ## Steps
 
+Run `pnpm install` once first: `tinyjs build` runs `pnpm run build` (type check,
+then Vite) and bundles the backend with the project's esbuild. CI installs
+Node and pnpm itself.
+
 1. Bump `version` in `tinyjs.json`, commit, push to `main`.
 2. Run the **release** workflow (Actions → release → Run workflow, or
    `gh workflow run release.yml`). It builds Linux and Windows, smoke-tests
@@ -49,7 +53,7 @@ Platform differences, all handled in the app:
 
 ## Screenshots
 
-`sh scripts/screenshots.sh` runs the tour (`runTour` in `src/backend/main.js`)
+`sh scripts/screenshots.sh` runs the tour (`runTour` in `src/backend/main.ts`)
 on demo data in a temp folder, so your own data is left alone. Then
 `sh scripts/web-shots.sh` writes the guide's WebPs to `guide/public/shots/`
 and refreshes the ones the microsite already shows in `tiny-time/shots/`.

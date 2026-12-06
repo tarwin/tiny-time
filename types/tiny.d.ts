@@ -85,7 +85,9 @@ declare interface TinyChromeOptions {
   /** false: hide the titlebar; the page extends to the top edge */
   frame?: boolean;
   /** the close/minimize/maximize group (macOS's "traffic lights"):
-   *  true | false | a subset such as ['close'] | [] for none */
+   *  true | false | a subset such as ['close'] | [] for none. A frameless
+   *  window keeps them: Windows draws them over the page's top-right corner
+   *  (46x32 px each), so leave that space in a custom header. */
   windowControls?: boolean | Array<'close' | 'minimize' | 'maximize'>;
   transparent?: boolean;
   /** material name ('sidebar' | 'hud' | 'menu' | 'popover' | 'window' |
@@ -310,7 +312,7 @@ declare interface TinyAppInfo {
   version: string;
   /** the tinyjs version the app was built with ('dev' from a checkout) */
   tinyjs: string;
-  /** e.g. 'txiki.js 26.6.0' */
+  /** e.g. 'txiki.js 26.11.0' */
   runtime: string;
 }
 
@@ -318,6 +320,14 @@ declare interface TinyTraySpec {
   /** text beside the icon; Windows doesn't show it (it's the tooltip there
    *  when no tooltip is given) */
   title?: string;
+  /** macOS: the title's colour, '#rrggbb' / '#rrggbbaa' (or '#rgb'), or
+   *  { light, dark } for a light and a dark menu bar. Default: the system's.
+   *  A png or SF Symbol icon keeps its own look. Ignored on Windows and Linux. */
+  titleColor?: string | { light: string; dark: string };
+  /** macOS: 'monospacedDigit' gives every digit the same width, so a
+   *  ticking timer or counter doesn't shift sideways; 'monospaced' makes
+   *  the whole title monospace. Ignored on Windows and Linux. */
+  titleFont?: 'monospacedDigit' | 'monospaced';
   /** png path — absolute: a relative one is resolved against the working
    *  directory, which is the project in tinyjs dev but not in a built app
    *  (use (await paths()).resources + '/tray.png'). Template image by default.
@@ -561,7 +571,12 @@ declare interface TinyRequirement {
 
 declare interface TinySystemInfo {
   os: 'macos' | 'windows' | 'linux';
-  arch: string;
+  /** the machine's CPU: still 'arm64' for an x86_64 build under emulation */
+  arch: 'arm64' | 'x86_64';
+  /** the CPU this app's process runs as — what a native library must match
+   *  to load. Differs from `arch` only under emulation (Rosetta on macOS,
+   *  x64 on Windows on ARM). */
+  processArch: 'arm64' | 'x86_64';
   /** Linux display server ('x11' | 'wayland'); null elsewhere */
   session: string | null;
   /** Linux desktop name; null elsewhere */
@@ -683,6 +698,182 @@ declare interface TinyPaths {
 declare type TinyLoginStatus =
   'enabled' | 'disabled' | 'requires-approval' | 'unsupported';
 
+/** tiny.files: the browser's File System API (WHATWG File System + File
+ *  System Access) on real files. The handles follow the spec; the Tiny*
+ *  names keep them apart from lib.dom's (and mark tinyjs's extensions).
+ *  Only on pages served from app://localhost/ ("pageOrigin": "app").
+ *  Access comes from the app's own folder (getDirectory), what the user
+ *  picks or drops, or the backend (app.files.grant); it ends when that
+ *  window's page reloads, navigates or closes. */
+declare type TinyFilePermissionState = 'granted' | 'denied' | 'prompt';
+declare interface TinyFilePermissionDescriptor { mode?: 'read' | 'readwrite' }
+declare interface TinyFileSystemHandle {
+  readonly kind: 'file' | 'directory';
+  readonly name: string;
+  isSameEntry(other: TinyFileSystemHandle): Promise<boolean>;
+  queryPermission(d?: TinyFilePermissionDescriptor): Promise<TinyFilePermissionState>;
+  /** readwrite on a read grant shows a native confirm (page only; a
+   *  Worker gets 'denied'). */
+  requestPermission(d?: TinyFilePermissionDescriptor): Promise<TinyFilePermissionState>;
+  /** delete this entry (Chromium has it too) */
+  remove(opts?: { recursive?: boolean }): Promise<void>;
+}
+declare interface TinyFileSystemFileHandle extends TinyFileSystemHandle {
+  readonly kind: 'file';
+  /** the whole file as a real File */
+  getFile(): Promise<File>;
+  /** tinyjs: a File-shaped object that reads only the ranges asked for
+   *  (not a real Blob: use .blob() where one is needed) */
+  getFile(opts: { lazy: true }): Promise<TinyLazyFile>;
+  /** writes go to a swap file; close() replaces the file atomically */
+  createWritable(opts?: { keepExistingData?: boolean; mode?: 'siloed' | 'exclusive' }): Promise<TinyFileSystemWritableFileStream>;
+  /** dedicated Worker only. 'readwrite' is exclusive (app-wide, every
+   *  window); 'read-only' and 'readwrite-unsafe' share with their own kind. */
+  createSyncAccessHandle(opts?: { mode?: 'readwrite' | 'read-only' | 'readwrite-unsafe' }): Promise<TinyFileSystemSyncAccessHandle>;
+  move(name: string): Promise<void>;
+  move(dir: TinyFileSystemDirectoryHandle, name?: string): Promise<void>;
+  /** tinyjs: an app:// URL for this file (read-only, Range-capable, valid
+   *  while the grant lives) for <video>/<audio>/<img> src and range readers */
+  url(): Promise<string>;
+}
+declare interface TinyFileListEntry {
+  /** relative to the directory list() was called on */
+  path: string;
+  name: string;
+  kind: 'file' | 'directory';
+  /** with { stat: true } */
+  size?: number;
+  lastModified?: number;
+  readonly handle: TinyFileSystemFileHandle | TinyFileSystemDirectoryHandle;
+}
+declare interface TinyFileSystemDirectoryHandle extends TinyFileSystemHandle {
+  readonly kind: 'directory';
+  getFileHandle(name: string, opts?: { create?: boolean }): Promise<TinyFileSystemFileHandle>;
+  getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<TinyFileSystemDirectoryHandle>;
+  removeEntry(name: string, opts?: { recursive?: boolean }): Promise<void>;
+  resolve(possibleDescendant: TinyFileSystemHandle): Promise<string[] | null>;
+  entries(): AsyncIterableIterator<[string, TinyFileSystemFileHandle | TinyFileSystemDirectoryHandle]>;
+  keys(): AsyncIterableIterator<string>;
+  values(): AsyncIterableIterator<TinyFileSystemFileHandle | TinyFileSystemDirectoryHandle>;
+  [Symbol.asyncIterator](): AsyncIterableIterator<[string, TinyFileSystemFileHandle | TinyFileSystemDirectoryHandle]>;
+  /** tinyjs: a whole listing in one request (symlinks are left out) */
+  list(opts?: { stat?: boolean; recursive?: boolean }): Promise<TinyFileListEntry[]>;
+}
+declare type TinyWriteParams =
+  | { type: 'write'; position?: number; data: BufferSource | Blob | string }
+  | { type: 'seek'; position: number }
+  | { type: 'truncate'; size: number };
+declare type TinyWriteData = BufferSource | Blob | string | TinyWriteParams;
+declare interface TinyFileSystemWritableFileStream extends WritableStream<TinyWriteData> {
+  write(data: TinyWriteData): Promise<void>;
+  seek(position: number): Promise<void>;
+  truncate(size: number): Promise<void>;
+}
+declare interface TinyFileSystemSyncAccessHandle {
+  /** without `at`, at the handle's cursor (which read/write advance) */
+  read(buffer: BufferSource, opts?: { at?: number }): number;
+  write(buffer: BufferSource, opts?: { at?: number }): number;
+  truncate(size: number): void;
+  getSize(): number;
+  flush(): void;
+  close(): void;
+}
+declare interface TinyLazyFile {
+  readonly name: string;
+  readonly size: number;
+  readonly type: string;
+  readonly lastModified: number;
+  slice(start?: number, end?: number, contentType?: string): TinyLazyFile;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  bytes(): Promise<Uint8Array>;
+  text(): Promise<string>;
+  blob(): Promise<Blob>;
+  stream(): ReadableStream<Uint8Array>;
+}
+/** tiny.files.syncDirectory(dir): blocking ops by path, Worker only. Paths
+ *  are relative to dir ('/a/b' and 'a/b' are the same). */
+declare interface TinySyncDirectory {
+  stat(path: string): { kind: 'file' | 'directory'; size: number; lastModified: number; mode: number };
+  readdir(path?: string): string[];
+  list(path?: string, opts?: { stat?: boolean; recursive?: boolean }): { path: string; kind: 'file' | 'directory'; size?: number; lastModified?: number }[];
+  mkdir(path: string, opts?: { recursive?: boolean }): void;
+  rmdir(path: string): void;
+  unlink(path: string): void;
+  remove(path: string, opts?: { recursive?: boolean }): void;
+  /** replaces an existing target, as POSIX rename does */
+  rename(from: string, to: string): void;
+  truncate(path: string, size: number): void;
+  /** fsync (F_FULLFSYNC on macOS) */
+  flush(path: string): void;
+  /** mode defaults to 'readwrite-unsafe': the same file can be open twice */
+  open(path: string, opts?: { create?: boolean; mode?: 'readwrite' | 'read-only' | 'readwrite-unsafe' }): TinyFileSystemSyncAccessHandle;
+  readFile(path: string): Uint8Array;
+  writeFile(path: string, data: BufferSource | string): void;
+}
+/** one change, as Chromium's FileSystemObserver reports it. 'unknown':
+ *  the OS dropped events, rescan; 'errored': the watched entry went away. */
+declare interface TinyFileSystemChangeRecord {
+  readonly root: TinyFileSystemHandle;
+  readonly changedHandle: TinyFileSystemHandle;
+  readonly relativePathComponents: string[];
+  readonly relativePathMovedFrom: string[] | null;
+  readonly type: 'appeared' | 'disappeared' | 'modified' | 'moved' | 'unknown' | 'errored';
+}
+/** new tiny.files.FileSystemObserver(cb): watch a granted file or folder
+ *  (page only). Records come in batches. */
+declare interface TinyFileSystemObserver {
+  observe(handle: TinyFileSystemHandle, opts?: { recursive?: boolean }): Promise<void>;
+  unobserve(handle: TinyFileSystemHandle): void;
+  disconnect(): void;
+}
+/** picker types: the standard shape, or tinyjs's bare extensions ('md') */
+declare type TinyFilePickerType = { description?: string; accept: Record<string, string | string[]> } | string;
+/** what tiny.files.forWorker() makes: postMessage(msg, msg.transfer) */
+declare interface TinyFilesWorkerMessage { __tinyFiles: 1; s: object; transfer: Transferable[] }
+declare interface TinyFiles {
+  /** the app's own folder, <app data>/files (page and Worker) */
+  getDirectory(): Promise<TinyFileSystemDirectoryHandle>;
+  /** cancelled → AbortError. mode (tinyjs): 'readwrite' asks for write
+   *  access up front instead of on the first write */
+  showOpenFilePicker(opts?: { multiple?: boolean; types?: TinyFilePickerType[]; mode?: 'read' | 'readwrite' }): Promise<TinyFileSystemFileHandle[]>;
+  /** creates the file if it's new; never truncates an existing one */
+  showSaveFilePicker(opts?: { suggestedName?: string; types?: TinyFilePickerType[] }): Promise<TinyFileSystemFileHandle>;
+  showDirectoryPicker(opts?: { mode?: 'read' | 'readwrite' }): Promise<TinyFileSystemDirectoryHandle>;
+  /** a path from tiny.win.onDrop or an open-files event (only those) */
+  fromDrop(path: string, opts?: { mode?: 'read' | 'readwrite' }): Promise<TinyFileSystemFileHandle | TinyFileSystemDirectoryHandle>;
+  /** a token from the backend's app.files.grant() */
+  fromGrant(token: string): Promise<TinyFileSystemFileHandle | TinyFileSystemDirectoryHandle>;
+  /** handles lose their class through postMessage: send this instead */
+  forWorker(handle: TinyFileSystemHandle): TinyFilesWorkerMessage;
+  /** in the Worker: the handle back from forWorker()'s message */
+  fromMessage(msg: TinyFilesWorkerMessage): TinyFileSystemFileHandle | TinyFileSystemDirectoryHandle;
+  syncDirectory(dir: TinyFileSystemDirectoryHandle): TinySyncDirectory;
+  /** opt-in: the standard globals (FileSystemFileHandle…, the pickers in a
+   *  page) and navigator.storage.getDirectory() → the app's folder, so
+   *  code written for the browser's API runs on real files unchanged */
+  install(): void;
+  FileSystemHandle: abstract new (...a: never[]) => TinyFileSystemHandle;
+  FileSystemFileHandle: abstract new (...a: never[]) => TinyFileSystemFileHandle;
+  FileSystemDirectoryHandle: abstract new (...a: never[]) => TinyFileSystemDirectoryHandle;
+  FileSystemWritableFileStream: abstract new (...a: never[]) => TinyFileSystemWritableFileStream;
+  FileSystemSyncAccessHandle: abstract new (...a: never[]) => TinyFileSystemSyncAccessHandle;
+  FileSystemObserver: new (callback: (records: TinyFileSystemChangeRecord[], observer: TinyFileSystemObserver) => void) => TinyFileSystemObserver;
+}
+/** In a Worker: import { files } from '/__tiny/files.js' (served by the
+ *  launcher on app://localhost pages). */
+declare module '*/__tiny/files.js' {
+  export const files: TinyFiles;
+  export default files;
+}
+/** backend app.files */
+declare interface TinyAppFiles {
+  /** hand a page a file or folder: resolves to a token the page opens with
+   *  tiny.files.fromGrant(token). kind defaults to 'any', mode to 'read';
+   *  create makes a missing file (never truncates). */
+  grant(win: string | { id: string }, path: string,
+        opts?: { kind?: 'any' | 'file' | 'directory'; mode?: 'read' | 'readwrite'; create?: boolean }): Promise<string>;
+}
+
 /** NSWorkspace verbs — resolve true, reject with the reason on failure. */
 declare interface TinyShell {
   /** open a URL (any scheme) or file path in the default app */
@@ -720,6 +911,12 @@ declare interface TinyCapture {
   path: string;
   width: number;
   height: number;
+}
+
+/** tiny.macos.quickLook() options; sizes are in points, each optional */
+declare interface TinyQuickLookOptions {
+  maxWidth?: number;
+  maxHeight?: number;
 }
 
 declare interface TinyOcrBlock {
@@ -861,6 +1058,16 @@ declare interface Tiny {
    *  loads nothing — check tiny.system.capabilities().proxyURL !== false. */
   proxyURL(url: string): string;
 
+  /** A URL to use as an iframe's src for a video player that needs a Referer.
+   *  A direct YouTube iframe in an app page fails (Error 153 on macOS and Linux, a
+   *  browser error page on Windows), because file:// pages send no Referer. This serves
+   *  a small page on 127.0.0.1 that frames the target, so the player gets one:
+   *    iframe.src = await tiny.embedURL('https://www.youtube.com/embed/ID');
+   *  Rejects unless the URL is https on www.youtube.com, www.youtube-nocookie.com,
+   *  player.vimeo.com or a host in tinyjs.json's "embedHosts". The URL only
+   *  works for this run of the app, so ask each launch rather than saving it. */
+  embedURL(url: string): Promise<string>;
+
   /** A correct file:// URL for a disk path on every platform — use for
    *  <audio>/<img>/<video> src of backend-provided paths. Hand-rolled
    *  'file://' + path breaks on Windows (the drive letter becomes the URL
@@ -874,7 +1081,9 @@ declare interface Tiny {
 
   /** print to the backend's console (the tinyjs dev terminal); any JSON value */
   log(msg: unknown): Promise<true>;
-  quit(): Promise<void>;
+  /** { ask: true } runs onBeforeQuit first, as a user quit with reason
+   *  'quit' does, and resolves false if it was cancelled */
+  quit(opts?: { ask?: boolean }): Promise<boolean>;
   /** Desktop notification. Signed macOS apps get Notification Center
    *  banners; tinyjs dev and ad-hoc builds fall back to osascript. Never
    *  rejects. Resolves true once handed to the OS — even if the user has
@@ -1150,6 +1359,10 @@ declare interface Tiny {
     onChange(fn: (info: { changeCount: number; self: boolean }) => void): () => void;
   };
 
+  /** The browser's File System API on real files (TinyFiles). Pages
+   *  served from app://localhost/ only ("pageOrigin": "app"). */
+  files: TinyFiles;
+
   /** Native dialogs, run by the launcher — NSOpenPanel / NSAlert on macOS,
    *  the common item dialog + MessageBox on Windows, GTK's chooser and
    *  message dialogs on Linux. Application-modal rather than attached to a
@@ -1221,8 +1434,10 @@ declare interface Tiny {
      *  resolves the result as a string, null if it isn't text; rejects
      *  with the script error message */
     applescript(source: string): Promise<string | null>;
-    /** Quick Look panel for the path(s); no args closes it */
-    quickLook(paths?: string | string[] | null): Promise<void>;
+    /** Quick Look panel for the path(s); no args closes it. maxWidth /
+     *  maxHeight cap the panel, in points (it otherwise sizes itself to
+     *  each file); full screen is never capped */
+    quickLook(paths?: string | string[] | null, opts?: TinyQuickLookOptions): Promise<void>;
      /** on-device OCR via Vision (accurate mode); box normalized 0..1 */
     ocr(path: string): Promise<TinyOcrResult>;
     /** record a display to an .mp4 (macOS 14+, needs the 'screen' permission;
@@ -1251,6 +1466,12 @@ declare interface Tiny {
     onOpenUrl(fn: (url: string) => void): () => void;
     onOpenFiles(fn: (paths: string[]) => void): () => void;
     onNotificationClick(fn: (id: string) => void): () => void;
+    /** fn runs before a quit the USER asked for, or tiny.quit({ ask: true })
+     *  (not plain tiny.quit()); return
+     *  false, or a promise of false, to cancel it. Handlers run in order and
+     *  the first false wins; the backend's onBeforeQuit export is asked
+     *  first. Returns an unsubscribe. */
+    onBeforeQuit(fn: (info: TinyQuitRequest) => boolean | void | Promise<boolean | void>): () => void;
     /** post a native keystroke, combo like 'cmd+v' (needs Accessibility) */
     keystroke(combo: string): Promise<TinyKeystrokeResult>;
     /** keystroke('cmd+v'): paste into the frontmost app (hide first) */
@@ -1499,6 +1720,9 @@ declare interface TinyApp {
   eval(js: string): void;
   reload(newHtml?: string): Promise<void>;
   quit(): void;
+  /** runs onBeforeQuit first, as a user quit with reason 'quit' does, and
+   *  resolves false if it was cancelled */
+  quit(opts: { ask: true }): Promise<boolean>;
   /** Same shape as tiny.notify, and the same result: true once handed to
    *  the OS, false only when the macOS dev fallback couldn't show it. */
   notify(title: string, body?: string, opts?: TinyNotifyOptions): Promise<boolean>;
@@ -1654,6 +1878,10 @@ declare interface TinyApp {
    *  (reading app.paths.data as an object still works but is deprecated) */
   paths: (() => Promise<TinyPaths>) & TinyPathsDeprecatedFields;
   shell: TinyShell;
+  /** hand files and folders to a page's tiny.files (TinyAppFiles) */
+  files: TinyAppFiles;
+  /** see tiny.embedURL — resolves the same way, synchronously */
+  embedURL(url: string): string;
   launchAtLogin: TinyLaunchAtLogin;
   /** '' clears the badge */
   badge(text: string): boolean;
@@ -1690,7 +1918,10 @@ declare interface TinyApp {
    *  throw on Windows and Linux, except ai.availability() ('unsupported'). */
   macos: {
     applescript(source: string): Promise<string | null>;
-    quickLook(paths?: string | string[] | null): boolean;
+    /** Quick Look panel for the path(s); no args closes it. maxWidth /
+     *  maxHeight cap the panel, in points (it otherwise sizes itself to
+     *  each file); full screen is never capped */
+    quickLook(paths?: string | string[] | null, opts?: TinyQuickLookOptions): boolean;
     /** on-device OCR via Vision (accurate mode); box normalized 0..1 */
     ocr(path: string): Promise<TinyOcrResult>;
     /** record a display to an .mp4 (macOS 14+, needs the 'screen' permission;
@@ -1803,6 +2034,18 @@ declare interface TinyDownloadEvent {
   bytes?: number;
   total?: number;
   error?: string;
+}
+
+/** onBeforeQuit backend export / tiny.app.onBeforeQuit — a quit the user
+ *  asked for. reason: 'window' = the main window's close button (also
+ *  Alt+F4 and the taskbar's "Close window"); 'quit' = Cmd+Q, the app menu's
+ *  Quit, Dock Quit or an AppleScript quit (macOS); 'session' = logout,
+ *  restart or shutdown (macOS only — Windows and Linux don't ask then).
+ *  The backend export is `onBeforeQuit(info, app)`; cleanup that must run
+ *  on every exit goes in `onQuit(app)`, which is awaited (up to 5s) before
+ *  the backend exits. */
+declare interface TinyQuitRequest {
+  reason: 'window' | 'quit' | 'session';
 }
 
 /** onWindowOpen backend hook / 'popup' page event (all three platforms) —

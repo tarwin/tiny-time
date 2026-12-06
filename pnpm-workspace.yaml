@@ -1,0 +1,4 @@
+# esbuild bundles the TypeScript backend (tinyjs uses the project copy).
+# Its install script only checks its binary, which works without it.
+allowBuilds:
+  esbuild: false
