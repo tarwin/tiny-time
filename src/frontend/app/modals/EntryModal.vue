@@ -22,6 +22,7 @@ const date = ref(e ? e.date : props.date || store.time.sel || store.today);
 const notes = ref(e ? e.notes : '');
 const dur = ref(e ? fmtHM(e.seconds) : '');
 const err = ref('');
+const order = store.entryFirst === 'duration' ? ['duration', 'notes'] : ['notes', 'duration'];   // Settings › General
 const label = computed(() => (e ? 'Save' : dur.value.trim() || date.value !== store.today ? 'Save Entry' : 'Start Timer'));
 
 async function save() {
@@ -48,11 +49,13 @@ async function del() { await call('deleteEntry', { id: e!.id }); closeModal(); }
     <div v-if="e && e.invoice_id" class="hint" style="margin-top: 0; margin-bottom: 6px">On invoice {{ e.invoice_number || '' }} ({{ fmtDay(e.invoice_date) }}). Changing it here doesn’t change what that invoice billed.</div>
     <Field label="Project"><ProjectSelect v-model="project" :cat="cat" /></Field>
     <Field label="Task"><TaskSelect v-model="task" :cat="cat" :project-id="project" /></Field>
-    <Field label="Notes"><textarea v-model="notes" class="in" rows="3" placeholder="Notes (optional)"></textarea></Field>
-    <div class="cols">
-      <div><Field label="Date"><input v-model="date" class="in" type="date"></Field></div>
-      <div><Field label="Duration"><input v-model="dur" class="in num" placeholder="Empty = start a timer · 1:30 · 1.5 · 90m" :disabled="isRun" @keydown.enter="save"></Field></div>
-    </div>
+    <template v-for="f in order" :key="f">
+      <Field v-if="f === 'notes'" label="Notes"><textarea v-model="notes" class="in" rows="3" placeholder="Notes (optional)"></textarea></Field>
+      <div v-else class="cols">
+        <div><Field label="Date"><input v-model="date" class="in" type="date"></Field></div>
+        <div><Field label="Duration"><input v-model="dur" class="in num" placeholder="Empty = start a timer · 1:30 · 1.5 · 90m" :disabled="isRun" @keydown.enter="save"></Field></div>
+      </div>
+    </template>
     <div class="err">{{ err }}</div>
     <template #actions>
       <button v-if="e" class="btn danger ghost" @click="del">Delete</button>

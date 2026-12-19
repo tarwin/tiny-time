@@ -78,6 +78,7 @@ onMounted(async () => {
   const s = await call('appHello');
   applyTheme(s);
   store.weekStart = s.weekStart;
+  store.entryFirst = s.entryFirst;
   store.india = !!s.india;
   call('updateState').then((u) => { store.upd = u; }).catch(() => {});
   await refresh();

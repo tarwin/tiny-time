@@ -16,6 +16,7 @@ Both change every open window straight away.
 - **Start Tiny Time when I log in.** This only works in the installed app.
 - **Stop the timer when I've been idle for** some minutes, 10 to start with, anywhere from 1 to 240. The idle stretch is taken back off the entry, and you get a notification. See [When you walk away](./tracking#when-you-walk-away).
 - **Weeks start on** Monday or Sunday. This sets the week strip, the week view, and "this week" in reports.
+- **In the time entry form, show first** Notes or Duration. Pick Duration if you mostly type in hours you've already worked: it moves above Notes, and the popover's form opens with the cursor in it.
 
 ## You, on your invoices
 

@@ -259,10 +259,14 @@ export interface Business {
 export type Appearance = 'system' | 'light' | 'dark';
 export type ShortcutId = 'sc_pop' | 'sc_timer' | 'sc_new' | 'sc_app';
 
+/** which the entry form asks for first, after the project and task */
+export type EntryFirst = 'notes' | 'duration';
+
 export interface Prefs {
   idleEnabled: boolean;
   idleMinutes: number;
   weekStart: 0 | 1;
+  entryFirst: EntryFirst;
   /** follows business.country === 'IN' */
   india: boolean;
   accent: string;
@@ -291,6 +295,7 @@ export interface PopSnapshot {
   today: Ymd;
   selDate: Ymd;
   weekStart: 0 | 1;
+  entryFirst: EntryFirst;
   week: { date: Ymd; total: number }[];
   entries: Entry[];
   running: Entry | null;

@@ -45,7 +45,7 @@ const push = <K extends keyof Events>(name: K, data: Events[K], win?: string) =>
 const DEFAULT_ACCENT = '#22a676';
 // business: you, as your invoices show you. india follows business.country.
 const BUSINESS: Business = { country: '', name: '', tax_id: '', registered: false, from: '', payment: '', footer: '', paper: '', logo: '', style: '', custom_css: false };
-let prefs: Prefs = { idleEnabled: true, idleMinutes: 10, weekStart: 1, india: false, accent: DEFAULT_ACCENT, appearance: 'system', shortcuts: {}, harvestName: { first: '', last: '' }, business: { ...BUSINESS } };
+let prefs: Prefs = { idleEnabled: true, idleMinutes: 10, weekStart: 1, entryFirst: 'notes', india: false, accent: DEFAULT_ACCENT, appearance: 'system', shortcuts: {}, harvestName: { first: '', last: '' }, business: { ...BUSINESS } };
 const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const accentRGB = () => { const h = isHex(prefs.accent) ? prefs.accent : DEFAULT_ACCENT; return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
 let popState = 'closed';                 // 'closed' | 'hidden' | 'shown'
@@ -312,7 +312,7 @@ function popSnapshot(date?: Ymd | null): PopSnapshot {
   const cat = db.catalog();
   const run = db.running();
   return {
-    today: t, selDate: sel, weekStart: prefs.weekStart,
+    today: t, selDate: sel, weekStart: prefs.weekStart, entryFirst: prefs.entryFirst,
     week: week.map((d) => ({ date: d, total: totals[d] || 0 })),
     entries: db.entriesBetween(sel, sel),
     running: run,
@@ -347,7 +347,7 @@ export const api: ApiImpl = {
 
   // app window
   openApp: async ({ view }) => { openApp(view); return true; },
-  appHello: async () => { const v = appPendingView; appPendingView = null; return { view: v, weekStart: prefs.weekStart, india: !!prefs.india, accent: prefs.accent, appearance: prefs.appearance }; },
+  appHello: async () => { const v = appPendingView; appPendingView = null; return { view: v, weekStart: prefs.weekStart, entryFirst: prefs.entryFirst, india: !!prefs.india, accent: prefs.accent, appearance: prefs.appearance }; },
 
   // catalog
   catalog: async () => db.catalog(),
@@ -467,6 +467,7 @@ export const api: ApiImpl = {
     if (patch.idleEnabled !== undefined) prefs.idleEnabled = !!patch.idleEnabled;
     if (patch.idleMinutes !== undefined) prefs.idleMinutes = Math.min(240, Math.max(1, Math.round(Number(patch.idleMinutes)) || 10));
     if (patch.weekStart !== undefined) prefs.weekStart = Number(patch.weekStart) === 0 ? 0 : 1;
+    if (patch.entryFirst !== undefined) prefs.entryFirst = patch.entryFirst === 'duration' ? 'duration' : 'notes';
     if (patch.india !== undefined) { prefs.india = !!patch.india; db.setIndia(prefs.india); }
     if (patch.accent !== undefined) prefs.accent = isHex(patch.accent) ? patch.accent.toLowerCase() : DEFAULT_ACCENT;
     if (patch.appearance !== undefined) prefs.appearance = patch.appearance === 'light' || patch.appearance === 'dark' ? patch.appearance : 'system';

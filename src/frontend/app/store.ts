@@ -3,7 +3,7 @@
 // and bumps rev; each view watches rev to reload its own data.
 import { computed, markRaw, reactive, shallowRef, type Component } from 'vue';
 import type { View } from '@shared/api.ts';
-import type { Entry, UpdateState, Ymd } from '@shared/types.ts';
+import type { Entry, EntryFirst, UpdateState, Ymd } from '@shared/types.ts';
 import { todayYmd } from '@shared/dates.ts';
 import { call } from '../lib/api';
 import { indexCatalog, type Indexed } from '../lib/catalog';
@@ -14,6 +14,7 @@ export const store = reactive({
   view: 'time' as View,
   cat: null as Indexed | null,
   weekStart: 1 as 0 | 1,
+  entryFirst: 'notes' as EntryFirst,
   india: false,
   today: todayYmd() as Ymd,
   running: null as Entry | null,

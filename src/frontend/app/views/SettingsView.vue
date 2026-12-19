@@ -6,7 +6,7 @@
 // recorded is local state that survives it.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { Api } from '@shared/api.ts';
-import type { Appearance, Prefs, ShortcutId } from '@shared/types.ts';
+import type { Appearance, EntryFirst, Prefs, ShortcutId } from '@shared/types.ts';
 import { ymd } from '@shared/dates.ts';
 import { call, errMsg } from '../../lib/api';
 import { ACCENTS, applyTheme, DEFAULT_ACCENT } from '../../lib/theme';
@@ -35,6 +35,7 @@ async function setLogin(e: Event) { P.value!.autostart = await call('setAutostar
 const setIdle = (e: Event) => call('setPrefs', { idleEnabled: checked(e) });
 const setMins = (e: Event) => call('setPrefs', { idleMinutes: Number(val(e)) });
 const setWeek = (e: Event) => call('setPrefs', { weekStart: Number(val(e)) as 0 | 1 }).then((x) => { store.weekStart = x.weekStart; });
+const entryFirst = computed({ get: () => pr.value.entryFirst, set: (v: EntryFirst) => { call('setPrefs', { entryFirst: v }).then((x) => { pr.value.entryFirst = store.entryFirst = x.entryFirst; }); } });
 
 // appearance: applies live in every open window (the backend pushes 'theme')
 const setTheme = (patch: Partial<Prefs>) => call('setPrefs', patch).then((x) => { Object.assign(pr.value, x); });
@@ -131,6 +132,7 @@ async function wipe() {
             <option value="0" :selected="pr.weekStart === 0">Sunday</option>
           </select>
         </div>
+        <div class="line"><span class="lab">In the time entry form, show first</span><Seg v-model="entryFirst" :options="[['notes', 'Notes'], ['duration', 'Duration']]" /></div>
       </section>
 
       <section class="card"><h2>You, on your invoices</h2><BusinessBox :b="pr.business" /></section>

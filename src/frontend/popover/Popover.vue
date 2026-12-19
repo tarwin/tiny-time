@@ -45,7 +45,13 @@ const dayTotal = computed(() => {
 
 // ── the entry sheet ──────────────────────────────────────────────────────────
 const sheet = reactive({ open: false, editing: null as Entry | null, project: null as number | null, task: null as number | null, notes: '', dur: '', err: '' });
-const notesEl = ref<HTMLTextAreaElement>();
+// notes or duration first: Settings › General. Set by function refs, as a plain
+// ref inside the v-for would collect an array
+const order = computed(() => (data.value?.entryFirst === 'duration' ? ['duration', 'notes'] : ['notes', 'duration']));
+let notesEl: HTMLTextAreaElement | null = null;
+let durEl: HTMLInputElement | null = null;
+const setNotesEl = (el: unknown) => { notesEl = el as HTMLTextAreaElement | null; };
+const setDurEl = (el: unknown) => { durEl = el as HTMLInputElement | null; };
 const projectEl = ref<InstanceType<typeof ProjectSelect>>();
 const sheetRunning = computed(() => !!sheet.editing && isRunning(sheet.editing));
 const saveLabel = computed(() => (!sheet.editing && !sheet.dur.trim() ? 'Start Timer' : 'Save Entry'));
@@ -63,7 +69,8 @@ function openSheet(e?: Entry) {
   sheet.err = '';
   sheet.open = true;
   setTimeout(() => {
-    if (sheet.project) notesEl.value?.focus();
+    // a running entry's duration is disabled, so start in its notes
+    if (sheet.project) (order.value[0] === 'duration' && !sheetRunning.value ? durEl : notesEl)?.focus();
     else (projectEl.value?.$el as HTMLSelectElement | undefined)?.focus();
   }, 60);
 }
@@ -325,10 +332,16 @@ const zoomWin = () => tiny.win.zoom();
           <div><ProjectSelect ref="projectEl" v-model="sheet.project" :cat="data.catalog" /></div>
           <label class="f">Task</label>
           <TaskSelect v-model="sheet.task" :cat="data.catalog" :project-id="sheet.project" />
-          <label class="f">Notes</label>
-          <textarea ref="notesEl" v-model="sheet.notes" class="in" rows="3" placeholder="What are you working on? (optional)"></textarea>
-          <label class="f">Duration</label>
-          <input v-model="sheet.dur" class="in num" placeholder="Leave empty to start a timer — or 1:30, 1.5, 90m" autocomplete="off" :disabled="sheetRunning">
+          <template v-for="f in order" :key="f">
+            <template v-if="f === 'notes'">
+              <label class="f">Notes</label>
+              <textarea :ref="setNotesEl" v-model="sheet.notes" class="in" rows="3" placeholder="What are you working on? (optional)"></textarea>
+            </template>
+            <template v-else>
+              <label class="f">Duration</label>
+              <input :ref="setDurEl" v-model="sheet.dur" class="in num" placeholder="Leave empty to start a timer — or 1:30, 1.5, 90m" autocomplete="off" :disabled="sheetRunning">
+            </template>
+          </template>
           <div class="err">{{ sheet.err }}</div>
         </div>
         <div class="sheet-foot">

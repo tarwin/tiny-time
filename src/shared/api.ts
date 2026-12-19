@@ -26,7 +26,7 @@ export interface Api {
 
   // the app window
   openApp(p: { view?: View | 'new' }): true;
-  appHello(): { view: View | 'new' | null; weekStart: 0 | 1; india: boolean; accent: string; appearance: Appearance };
+  appHello(): { view: View | 'new' | null; weekStart: 0 | 1; entryFirst: Prefs['entryFirst']; india: boolean; accent: string; appearance: Appearance };
 
   // clients, projects, tasks
   catalog(): Catalog;
